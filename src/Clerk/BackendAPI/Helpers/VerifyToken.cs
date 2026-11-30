@@ -8,18 +8,33 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
-using Clerk.BackendAPI.Models.Components;
-using Clerk.BackendAPI.Utils;
 using Microsoft.IdentityModel.Tokens;
 using Newtonsoft.Json;
-
-using WellKnownJWKS = Clerk.BackendAPI.Models.Components.Jwks;
 
 namespace Clerk.BackendAPI.Helpers.Jwks;
 
 public static class VerifyToken
 {
     private static readonly Cache _jwkCache = new Cache();
+
+    private static readonly string[] RsaAlgorithms =
+    {
+        SecurityAlgorithms.RsaSha256,
+        SecurityAlgorithms.RsaSha384,
+        SecurityAlgorithms.RsaSha512
+    };
+
+    private static readonly string[] EcAlgorithms = { SecurityAlgorithms.EcdsaSha256 };
+
+    /// <summary>
+    ///     The session token algorithms this SDK verifies. Any other header alg, such as none,
+    ///     HS256 or ES384, is rejected before a key is looked up.
+    /// </summary>
+    private static readonly string[] SupportedAlgorithms = RsaAlgorithms.Concat(EcAlgorithms).ToArray();
+
+    private const string P256CurveName = "P-256";
+    private const int P256CoordinateLength = 32;
+
     public static async Task<ClaimsPrincipal> VerifyTokenAsync(string token, VerifyTokenOptions options)
     {
         var tokenType = TokenTypeHelper.GetTokenType(token);
@@ -40,11 +55,7 @@ public static class VerifyToken
 
     private static async Task<ClaimsPrincipal> VerifySessionTokenAsync(string token, VerifyTokenOptions options)
     {
-        using var rsa = options.JwtKey != null
-            ? GetLocalJwtKey(options.JwtKey)
-            : await GetRemoteJwtKeyAsync(token, options);
-
-        var rsaKey = new RsaSecurityKey(rsa);
+        using var signingKey = await ResolveSigningKeyAsync(token, options);
 
         var tokenHandler = new JwtSecurityTokenHandler();
 
@@ -55,7 +66,9 @@ public static class VerifyToken
             ValidAudiences = options.Audiences,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = rsaKey,
+            IssuerSigningKey = signingKey.SecurityKey,
+            // The key decides which algorithms may verify it; the token header only selects among them.
+            ValidAlgorithms = signingKey.Algorithms,
             ClockSkew = TimeSpan.FromMilliseconds(options.ClockSkewInMs),
             CryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false }
         };
@@ -103,106 +116,241 @@ public static class VerifyToken
     }
 
     /// <summary>
-    ///     Converts a RSA PEM formatted public key to an <see cref="RSA"/> object
+    ///     Resolves the key that verifies a session token: the pinned <see cref="VerifyTokenOptions.JwtKey"/>
+    ///     when one is set, otherwise the JWKS key matching the token's kid.
+    /// </summary>
+    /// <remarks>
+    ///     A pinned key that cannot verify the token's algorithm (for example an RSA PEM and an ES256
+    ///     token, after the instance moved to an EC signing key) falls back to the JWKS when a secret
+    ///     key is configured. A pinned key that permits the algorithm never falls back, even when its
+    ///     signature check later fails.
+    /// </remarks>
+    /// <exception cref="TokenVerificationException">if no usable key could be resolved.</exception>
+    private static async Task<SigningKey> ResolveSigningKeyAsync(string token, VerifyTokenOptions options)
+    {
+        if (options.JwtKey != null)
+        {
+            var localKey = GetLocalJwtKey(options.JwtKey);
+            string alg;
+            try
+            {
+                alg = ParseAlgorithm(ParseHeader(token) ??
+                    throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID));
+            }
+            catch
+            {
+                localKey.Dispose();
+                throw;
+            }
+
+            if (localKey.Permits(alg))
+                return localKey;
+
+            localKey.Dispose();
+            if (options.SecretKey == null)
+                throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE);
+        }
+
+        return await GetRemoteJwtKeyAsync(token, options);
+    }
+
+    /// <summary>
+    ///     Converts a PEM formatted public key (RSA, or EC on the P-256 curve) to a <see cref="SigningKey"/>
     ///     that can be used for networkless verification.
     /// </summary>
     /// <param name="jwtKey">The PEM formatted public key.</param>
-    /// <returns>An RSA instance created from the provided PEM key.</returns>
+    /// <returns>A signing key created from the provided PEM key.</returns>
     /// <exception cref="TokenVerificationException">if the public key could not be resolved.</exception>
-    private static RSA GetLocalJwtKey(string jwtKey)
+    private static SigningKey GetLocalJwtKey(string jwtKey)
     {
+        var rsa = RSA.Create();
         try
         {
-            var rsa = RSA.Create();
             rsa.ImportFromPem(jwtKey.ToCharArray());
-            return rsa;
+            return new SigningKey(rsa, new RsaSecurityKey(rsa), RsaAlgorithms);
+        }
+        catch (Exception rsaException)
+        {
+            rsa.Dispose();
+
+            var ecdsa = ECDsa.Create();
+            try
+            {
+                ecdsa.ImportFromPem(jwtKey.ToCharArray());
+            }
+            catch
+            {
+                ecdsa.Dispose();
+                throw new TokenVerificationException(TokenVerificationErrorReason.JWK_LOCAL_INVALID, rsaException);
+            }
+
+            // An EC key on any other curve cannot verify ES256, so it permits no algorithm.
+            var algorithms = IsP256(ecdsa.ExportParameters(false).Curve) ? EcAlgorithms : Array.Empty<string>();
+            return new SigningKey(ecdsa, new ECDsaSecurityKey(ecdsa), algorithms);
+        }
+    }
+
+    /// <summary>
+    ///     Retrieves the signing key matching the token's kid from Clerk's Backend API JWKS.
+    /// </summary>
+    /// <remarks>
+    ///     The JWKS is cached per Clerk instance. When the cached set does not contain the kid (the
+    ///     instance may have added a signing key since), the JWKS is fetched once more, bypassing the
+    ///     cache, and the fetched set replaces the cached one.
+    /// </remarks>
+    /// <param name="token">The token to parse.</param>
+    /// <param name="options">The options used for token verification.</param>
+    /// <returns>A signing key for the token's kid.</returns>
+    /// <exception cref="TokenVerificationException">if the public key could not be resolved.</exception>
+    private static async Task<SigningKey> GetRemoteJwtKeyAsync(string token, VerifyTokenOptions options)
+    {
+        var header = ParseHeader(token) ??
+            throw new TokenVerificationException(TokenVerificationErrorReason.JWK_KID_MISMATCH);
+        var alg = ParseAlgorithm(header);
+        var kid = header.Kid ??
+            throw new TokenVerificationException(TokenVerificationErrorReason.JWK_KID_MISMATCH);
+
+        var cacheKey = JwksCacheKey(options);
+
+        Jwk? jwk = null;
+        if (!options.SkipJwksCache)
+            jwk = FindKey(GetCachedJwks(cacheKey), kid);
+
+        if (jwk == null)
+        {
+            var keys = await FetchJwksAsync(options);
+            _jwkCache.Set(cacheKey, JsonConvert.SerializeObject(keys));
+
+            jwk = FindKey(keys, kid) ??
+                throw new TokenVerificationException(TokenVerificationErrorReason.JWK_KID_MISMATCH);
+        }
+
+        return SigningKeyFromJwk(jwk, alg);
+    }
+
+    /// <summary>
+    ///     Builds a signing key from a JWK, after checking that the key permits the token's algorithm.
+    ///     An RSA key never verifies ES256, and an EC key never verifies RS256.
+    /// </summary>
+    /// <param name="jwk">The JWK matching the token's kid.</param>
+    /// <param name="alg">The token's header algorithm.</param>
+    /// <exception cref="TokenVerificationException">if the key is incompatible or malformed.</exception>
+    private static SigningKey SigningKeyFromJwk(Jwk jwk, string alg)
+    {
+        var algorithms = JwkAlgorithms(jwk);
+        if (!algorithms.Contains(alg))
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE);
+
+        if (jwk.Kty == JsonWebAlgorithmsKeyTypes.RSA)
+        {
+            if (jwk.N == null || jwk.E == null)
+                throw new TokenVerificationException(TokenVerificationErrorReason.JWK_REMOTE_INVALID);
+
+            var rsa = RSA.Create();
+            try
+            {
+                rsa.ImportParameters(new RSAParameters
+                {
+                    Modulus = Base64UrlDecode(jwk.N),
+                    Exponent = Base64UrlDecode(jwk.E)
+                });
+                return new SigningKey(rsa, new RsaSecurityKey(rsa), algorithms);
+            }
+            catch (Exception ex)
+            {
+                rsa.Dispose();
+                throw new TokenVerificationException(TokenVerificationErrorReason.JWK_FAILED_TO_RESOLVE, ex);
+            }
+        }
+
+        if (jwk.X == null || jwk.Y == null)
+            throw new TokenVerificationException(TokenVerificationErrorReason.JWK_REMOTE_INVALID);
+
+        ECDsa ecdsa;
+        try
+        {
+            var x = Base64UrlDecode(jwk.X);
+            var y = Base64UrlDecode(jwk.Y);
+            if (x.Length != P256CoordinateLength || y.Length != P256CoordinateLength)
+                throw new CryptographicException("P-256 coordinates must be 32 bytes long.");
+
+            ecdsa = ECDsa.Create(new ECParameters
+            {
+                Curve = ECCurve.NamedCurves.nistP256,
+                Q = new ECPoint { X = x, Y = y }
+            });
         }
         catch (Exception ex)
         {
-            throw new TokenVerificationException(TokenVerificationErrorReason.JWK_LOCAL_INVALID, ex);
+            throw new TokenVerificationException(TokenVerificationErrorReason.JWK_FAILED_TO_RESOLVE, ex);
         }
+
+        return new SigningKey(ecdsa, new ECDsaSecurityKey(ecdsa), algorithms);
     }
 
     /// <summary>
-    ///     Retrieve an <see cref="RSA"> object obtained from Clerk's Backend API.
+    ///     The algorithms a JWK may verify, derived from its kty, crv and alg. When the JWK names an
+    ///     alg, that is the only algorithm it permits.
     /// </summary>
-    /// <param name="token">The token to parse.</param>
-    /// <param name="options">The options used for token verification.</param>
-    /// <returns>An RSA instance retrieved using the provided token.</returns>
-    /// <exception cref="TokenVerificationException">if the public key could not be resolved.</exception>
-    private static async Task<RSA> GetRemoteJwtKeyAsync(string token, VerifyTokenOptions options)
+    private static string[] JwkAlgorithms(Jwk jwk)
     {
-        var kid = ParseKid(token);
-        var cacheKey = JwkCacheKey(options, kid);
+        string[] algorithms;
+        if (jwk.Kty == JsonWebAlgorithmsKeyTypes.RSA)
+            algorithms = RsaAlgorithms;
+        else if (jwk.Kty == JsonWebAlgorithmsKeyTypes.EllipticCurve && jwk.Crv == P256CurveName)
+            algorithms = EcAlgorithms;
+        else
+            return Array.Empty<string>();
 
-        if (!options.SkipJwksCache)
-        {
-            // Check cache first
-            var cachedPem = _jwkCache.Get(cacheKey);
-            if (cachedPem != null)
-            {
-                try
-                {
-                    var rsa = RSA.Create();
-                    rsa.ImportFromPem(cachedPem.ToCharArray());
-                    return rsa;
-                }
-                catch (Exception ex)
-                {
-                    // Cached PEM is corrupted, remove it and fall through fetching from API
-                    _jwkCache.Remove(cacheKey);
-                }
-            }
-        }
+        if (jwk.Alg == null)
+            return algorithms;
 
-        // Not in cache, fetch from API
-        var jwks = await FetchJwksAsync(options);
-        if (jwks.Keys == null) throw new TokenVerificationException(TokenVerificationErrorReason.JWK_REMOTE_INVALID);
-
-        foreach (var key in jwks.Keys)
-            if (key.Kid == kid)
-            {
-                if ((key.N == null) | (key.E == null))
-                    throw new TokenVerificationException(TokenVerificationErrorReason.JWK_REMOTE_INVALID);
-                try
-                {
-                    var rsaParameters = new RSAParameters
-                    {
-                        Modulus = Base64UrlDecode(key.N!),
-                        Exponent = Base64UrlDecode(key.E!)
-                    };
-                    var rsa = RSA.Create();
-                    rsa.ImportParameters(rsaParameters);
-
-                    // Convert to PEM format and cache
-                    var pem = rsa.ExportRSAPublicKeyPem();
-                    _jwkCache.Set(cacheKey, pem);
-
-                    return rsa;
-                }
-                catch (Exception ex)
-                {
-                    throw new TokenVerificationException(TokenVerificationErrorReason.JWK_FAILED_TO_RESOLVE, ex);
-                }
-            }
-
-        throw new TokenVerificationException(TokenVerificationErrorReason.JWK_KID_MISMATCH);
+        return algorithms.Contains(jwk.Alg) ? new[] { jwk.Alg } : Array.Empty<string>();
     }
 
+    private static bool IsP256(ECCurve curve)
+    {
+        var p256 = ECCurve.NamedCurves.nistP256.Oid;
+        return curve.IsNamed &&
+               (curve.Oid.Value == p256.Value ||
+                (curve.Oid.Value == null && curve.Oid.FriendlyName == p256.FriendlyName));
+    }
+
+    private static Jwk? FindKey(IEnumerable<Jwk>? keys, string kid) =>
+        keys?.FirstOrDefault(key => key.Kid == kid);
 
     /// <summary>
-    ///     Scopes a key identifier to the Clerk instance whose credentials fetched it.
-    ///     A Clerk kid is the instance id, so a cache keyed on the kid alone serves one
-    ///     instance's signing key to another instance's verification in the same process,
+    ///     Reads the cached JWKS for an instance. A corrupted entry is removed so the caller refetches.
+    /// </summary>
+    private static List<Jwk>? GetCachedJwks(string cacheKey)
+    {
+        var cached = _jwkCache.Get(cacheKey);
+        if (cached == null)
+            return null;
+
+        try
+        {
+            return JsonConvert.DeserializeObject<List<Jwk>>(cached);
+        }
+        catch (JsonException)
+        {
+            _jwkCache.Remove(cacheKey);
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Scopes the cached JWKS to the Clerk instance whose credentials fetched it.
+    ///     A Clerk kid starts with the instance id, so a cache shared across instances would serve
+    ///     one instance's signing key to another instance's verification in the same process,
     ///     letting a token minted by instance B authenticate against instance A.
     /// </summary>
     /// <param name="options">The options used for token verification.</param>
-    /// <param name="kid">The key identifier from the token header.</param>
     /// <returns>An instance-scoped cache key. The secret key is hashed, never retained.</returns>
-    private static string JwkCacheKey(VerifyTokenOptions options, string kid)
+    private static string JwksCacheKey(VerifyTokenOptions options)
     {
         var scope = SHA256.HashData(Encoding.UTF8.GetBytes($"{options.ApiUrl}\0{options.SecretKey}"));
-        return $"{Convert.ToHexString(scope)}:{kid}";
+        return Convert.ToHexString(scope);
     }
 
     /// <summary>
@@ -223,39 +371,51 @@ public static class VerifyToken
     }
 
     /// <summary>
-    ///     Retrieves the key identifier (kid) from the token header.
+    ///     Reads the token header.
     /// </summary>
     /// <param name="token">The token to parse.</param>
-    /// <returns>The key identifier (kid).</returns>
-    /// <exception cref="TokenVerificationException">if the kid cannot be parsed.</exception>
-    private static string ParseKid(string token)
+    /// <returns>The token header, or null if the token is not a JWT.</returns>
+    /// <exception cref="TokenVerificationException">if the header cannot be decoded.</exception>
+    private static JwtHeader? ParseHeader(string token)
     {
         var handler = new JwtSecurityTokenHandler();
+        if (!handler.CanReadToken(token))
+            return null;
 
-        if (handler.CanReadToken(token))
-            try
-            {
-                var jwtToken = handler.ReadJwtToken(token);
+        try
+        {
+            return handler.ReadJwtToken(token).Header;
+        }
+        catch (Exception ex)
+        {
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, ex);
+        }
+    }
 
-                if (jwtToken.Header.TryGetValue("kid", out var kid))
-                    if (kid != null)
-                        return (string)kid;
-            }
-            catch (Exception ex)
-            {
-                throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, ex);
-            }
+    /// <summary>
+    ///     Returns the header algorithm if it is one this SDK verifies.
+    /// </summary>
+    /// <exception cref="TokenVerificationException">if the algorithm is missing or unsupported.</exception>
+    private static string ParseAlgorithm(JwtHeader header)
+    {
+        var alg = header.Alg;
+        if (alg == null || !SupportedAlgorithms.Contains(alg))
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID);
 
-        throw new TokenVerificationException(TokenVerificationErrorReason.JWK_KID_MISMATCH);
+        return alg;
     }
 
     /// <summary>
     ///     Fetches the JSON Web Key Set (JWKS) from Clerk's Backend API.
     /// </summary>
+    /// <remarks>
+    ///     The JWKS is parsed into a hand-written model rather than the generated
+    ///     <see cref="Clerk.BackendAPI.Models.Components.Keys"/> model, which has no field for an EC key's y coordinate.
+    /// </remarks>
     /// <param name="options">The options used for token verification.</param>
-    /// <returns>The JWKS keys array as a JSON node.</returns>
+    /// <returns>The JWKS keys.</returns>
     /// <exception cref="TokenVerificationException">if the JWKS cannot be fetched.</exception>
-    private static async Task<WellKnownJWKS> FetchJwksAsync(VerifyTokenOptions options)
+    private static async Task<List<Jwk>> FetchJwksAsync(VerifyTokenOptions options)
     {
         if (options.SecretKey == null)
             throw new TokenVerificationException(TokenVerificationErrorReason.SECRET_KEY_MISSING);
@@ -272,20 +432,20 @@ public static class VerifyToken
 
             var responseBody = await httpResponse.Content.ReadAsStringAsync();
 
-            WellKnownJWKS? wellKnownJWKS;
+            JwksDocument? jwks;
             try
             {
-                wellKnownJWKS = ResponseBodyDeserializer.Deserialize<WellKnownJWKS>(responseBody);
+                jwks = JsonConvert.DeserializeObject<JwksDocument>(responseBody);
             }
-            catch (JsonReaderException ex)
+            catch (JsonException ex)
             {
                 throw new TokenVerificationException(TokenVerificationErrorReason.JWK_FAILED_TO_LOAD, ex);
             }
 
-            if (wellKnownJWKS == null)
+            if (jwks?.Keys == null)
                 throw new TokenVerificationException(TokenVerificationErrorReason.JWK_REMOTE_INVALID);
 
-            return wellKnownJWKS!;
+            return jwks.Keys;
         }
     }
 
@@ -357,5 +517,70 @@ public static class VerifyToken
         {
             throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, ex);
         }
+    }
+    /// <summary>
+    ///     The subset of a JSON Web Key Set that session token verification reads.
+    /// </summary>
+    private sealed class JwksDocument
+    {
+        [JsonProperty("keys")]
+        public List<Jwk>? Keys { get; set; }
+    }
+
+    /// <summary>
+    ///     The members of a JSON Web Key that session token verification reads: an RSA key (n, e) or
+    ///     an EC key (crv, x, y).
+    /// </summary>
+    private sealed class Jwk
+    {
+        [JsonProperty("kty")]
+        public string? Kty { get; set; }
+
+        [JsonProperty("kid")]
+        public string? Kid { get; set; }
+
+        [JsonProperty("alg", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Alg { get; set; }
+
+        [JsonProperty("use", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Use { get; set; }
+
+        [JsonProperty("n", NullValueHandling = NullValueHandling.Ignore)]
+        public string? N { get; set; }
+
+        [JsonProperty("e", NullValueHandling = NullValueHandling.Ignore)]
+        public string? E { get; set; }
+
+        [JsonProperty("crv", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Crv { get; set; }
+
+        [JsonProperty("x", NullValueHandling = NullValueHandling.Ignore)]
+        public string? X { get; set; }
+
+        [JsonProperty("y", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Y { get; set; }
+    }
+
+    /// <summary>
+    ///     A public key together with the algorithms it may verify. Disposing it releases the key.
+    /// </summary>
+    private sealed class SigningKey : IDisposable
+    {
+        private readonly AsymmetricAlgorithm _key;
+
+        public SigningKey(AsymmetricAlgorithm key, SecurityKey securityKey, string[] algorithms)
+        {
+            _key = key;
+            SecurityKey = securityKey;
+            Algorithms = algorithms;
+        }
+
+        public SecurityKey SecurityKey { get; }
+
+        public string[] Algorithms { get; }
+
+        public bool Permits(string alg) => Algorithms.Contains(alg);
+
+        public void Dispose() => _key.Dispose();
     }
 }
