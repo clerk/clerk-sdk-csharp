@@ -322,7 +322,7 @@ namespace JwksHelpers.Tests
         [Fact]
         public async Task TestVerifyTokenEs256_Pem_IncompatiblePemFallsBackToJwks()
         {
-            // An RSA PEM pinned before the instance moved to ES256, with a secret key configured.
+            // An RSA PEM pinned while the instance's ES256 key signs the token, with a secret key configured.
             var options = new VerifyTokenOptions(
                 secretKey: SecretKey, jwtKey: rsa.ExportSubjectPublicKeyInfoPem(), apiUrl: apiUrl);
 
@@ -350,7 +350,7 @@ namespace JwksHelpers.Tests
         [Fact]
         public async Task TestAuthenticateRequestEs256_RsaJwtKeyWithSecretKey_FallsBackToJwks()
         {
-            // GIVEN an RSA JWT key pinned before the instance moved to ES256, plus a secret key.
+            // GIVEN an RSA JWT key while the instance's ES256 key signs the token, plus a secret key.
             // AuthenticateRequestOptions has no API URL option, so the fallback fetch goes to
             // api.clerk.com, which rejects this made-up secret key.
             var arOptions = new AuthenticateRequestOptions(

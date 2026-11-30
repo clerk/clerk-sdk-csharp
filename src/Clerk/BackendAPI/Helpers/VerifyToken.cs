@@ -133,7 +133,7 @@ public static class VerifyToken
     /// </summary>
     /// <remarks>
     ///     A pinned key that cannot verify the token's algorithm (for example an RSA PEM and an ES256
-    ///     token, after the instance moved to an EC signing key) falls back to the JWKS when a secret
+    ///     token signed by another of the instance's keys) falls back to the JWKS when a secret
     ///     key is configured. A pinned key that permits the algorithm never falls back, even when its
     ///     signature check later fails.
     /// </remarks>
@@ -159,7 +159,7 @@ public static class VerifyToken
                 return localKey;
 
             localKey.Dispose();
-            if (options.SecretKey == null)
+            if (string.IsNullOrEmpty(options.SecretKey))
                 throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE);
 
             if (Interlocked.Exchange(ref _pinnedKeyFallbackWarned, 1) == 0)
@@ -465,7 +465,7 @@ public static class VerifyToken
     /// <exception cref="TokenVerificationException">if the JWKS cannot be fetched.</exception>
     private static async Task<List<Jwk>> FetchJwksAsync(VerifyTokenOptions options)
     {
-        if (options.SecretKey == null)
+        if (string.IsNullOrEmpty(options.SecretKey))
             throw new TokenVerificationException(TokenVerificationErrorReason.SECRET_KEY_MISSING);
 
         using (var client = new HttpClient())
