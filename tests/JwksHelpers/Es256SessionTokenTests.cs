@@ -2,6 +2,7 @@
 namespace JwksHelpers.Tests
 {
     using Clerk.BackendAPI.Helpers.Jwks;
+    using Microsoft.AspNetCore.Http;
     using Newtonsoft.Json;
     using System;
     using System.Collections.Generic;
@@ -23,7 +24,7 @@ namespace JwksHelpers.Tests
         private const string RsaKid = "ins_es256";
         private const string EcKid = "ins_es256:ik_es256";
 
-        // The JWKS cache is static and scoped by API URL and secret key, so each test gets its own key.
+        // The JWKS cache is static and scoped by API URL, API version and secret key, so each test gets its own key.
         private readonly string SecretKey = $"sk_test_es256_{Guid.NewGuid():N}";
         private readonly HttpListener listener = new HttpListener();
         private readonly string apiUrl;
@@ -107,6 +108,47 @@ namespace JwksHelpers.Tests
 
             var ex = await Assert.ThrowsAsync<TokenVerificationException>(
                 () => VerifyToken.VerifyTokenAsync(SignEs256(ec, EcKid), RemoteOptions()));
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE, ex.Reason);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenEs256_Jwks_EcJwkWithoutAlg_Verifies()
+        {
+            // kty EC and crv P-256 alone permit ES256.
+            var jwk = EcJwk(ec, EcKid);
+            jwk.Remove("alg");
+            jwks = Jwks(jwk);
+
+            var claims = await VerifyToken.VerifyTokenAsync(SignEs256(ec, EcKid), RemoteOptions());
+
+            Assert.Equal("es256", claims.FindFirst("test")?.Value);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenEs256_Jwks_P384EcJwk_RejectsEs256()
+        {
+            using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+            var jwk = EcJwk(p384, EcKid);
+            jwk["crv"] = "P-384";
+            jwk.Remove("alg");
+            jwks = Jwks(jwk);
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(SignEs256(ec, EcKid), RemoteOptions()));
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE, ex.Reason);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenEs256_Jwks_RsaJwkWithoutAlg_RejectsEs256()
+        {
+            var jwk = RsaJwk(rsa, RsaKid);
+            jwk.Remove("alg");
+            jwks = Jwks(jwk);
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(SignEs256(ec, RsaKid), RemoteOptions()));
 
             Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE, ex.Reason);
         }
@@ -276,6 +318,54 @@ namespace JwksHelpers.Tests
 
             Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE, ex.Reason);
             Assert.Equal(0, fetchCount);
+        }
+
+        [Fact]
+        public async Task TestAuthenticateRequestEs256_RsaJwtKeyWithSecretKey_FallsBackToJwks()
+        {
+            // GIVEN an RSA JWT key pinned before the instance moved to ES256, plus a secret key.
+            // AuthenticateRequestOptions has no API URL option, so the fallback fetch goes to
+            // api.clerk.com, which rejects this made-up secret key.
+            var arOptions = new AuthenticateRequestOptions(
+                secretKey: SecretKey, jwtKey: rsa.ExportSubjectPublicKeyInfoPem());
+
+            var state = await AuthenticateRequest.AuthenticateRequestAsync(
+                BearerRequest(SignEs256(ec, EcKid)), arOptions);
+
+            // THEN verification reached the JWKS fetch instead of failing on the pinned key.
+            Assert.False(state.IsSignedIn());
+            Assert.Equal(TokenVerificationErrorReason.JWK_FAILED_TO_LOAD, state.ErrorReason);
+        }
+
+        [Fact]
+        public async Task TestAuthenticateRequestEs256_RsaJwtKeyWithoutSecretKey_Rejected()
+        {
+            var arOptions = new AuthenticateRequestOptions(jwtKey: rsa.ExportSubjectPublicKeyInfoPem());
+
+            var state = await AuthenticateRequest.AuthenticateRequestAsync(
+                BearerRequest(SignEs256(ec, EcKid)), arOptions);
+
+            Assert.False(state.IsSignedIn());
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE, state.ErrorReason);
+        }
+
+        [Fact]
+        public async Task TestAuthenticateRequestEs256_EcJwtKey_SignedIn()
+        {
+            var arOptions = new AuthenticateRequestOptions(jwtKey: ec.ExportSubjectPublicKeyInfoPem());
+
+            var state = await AuthenticateRequest.AuthenticateRequestAsync(
+                BearerRequest(SignEs256(ec, EcKid)), arOptions);
+
+            Assert.True(state.IsSignedIn());
+        }
+
+        private static HttpRequest BearerRequest(string token)
+        {
+            var httpContext = new DefaultHttpContext();
+            httpContext.Request.Method = "GET";
+            httpContext.Request.Headers.Append("Authorization", $"Bearer {token}");
+            return httpContext.Request;
         }
 
         private static string SignEs256(ECDsa key, string kid) =>

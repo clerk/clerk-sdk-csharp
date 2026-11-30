@@ -78,9 +78,11 @@ public static class AuthenticateRequest
         }
         else
         {
-            // Session tokens can use either JWT key or secret key
+            // Session tokens can use either JWT key or secret key. With both, a JWT key that cannot
+            // verify the token's algorithm falls back to the JWKS fetched with the secret key.
             if (options.JwtKey != null)
                 verifyTokenOptions = new VerifyTokenOptions(
+                    secretKey: options.SecretKey,
                     jwtKey: options.JwtKey,
                     audiences: options.Audiences,
                     authorizedParties: options.AuthorizedParties,

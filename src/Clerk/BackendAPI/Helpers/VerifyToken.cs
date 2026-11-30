@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Net.Http;
@@ -7,6 +9,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.IdentityModel.Tokens;
 using Newtonsoft.Json;
@@ -31,6 +34,15 @@ public static class VerifyToken
     ///     HS256 or ES384, is rejected before a key is looked up.
     /// </summary>
     private static readonly string[] SupportedAlgorithms = RsaAlgorithms.Concat(EcAlgorithms).ToArray();
+
+    /// <summary>
+    ///     Reads and writes the JWKS. <see cref="JsonSerializer.Create()"/> ignores
+    ///     <see cref="JsonConvert.DefaultSettings"/>, which the host application may have changed
+    ///     (for example to fail on unknown members, which a JWKS may carry).
+    /// </summary>
+    private static readonly JsonSerializer JwksSerializer = JsonSerializer.Create();
+
+    private static int _pinnedKeyFallbackWarned;
 
     private const string P256CurveName = "P-256";
     private const int P256CoordinateLength = 32;
@@ -149,6 +161,12 @@ public static class VerifyToken
             localKey.Dispose();
             if (options.SecretKey == null)
                 throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID_SIGNATURE);
+
+            if (Interlocked.Exchange(ref _pinnedKeyFallbackWarned, 1) == 0)
+                Trace.TraceWarning(
+                    $"Clerk: the configured JWT key cannot verify {alg} session tokens, so they are verified " +
+                    "against the instance's JWKS instead. Update the JWT key from the Clerk Dashboard " +
+                    "to keep verifying session tokens without a network call.");
         }
 
         return await GetRemoteJwtKeyAsync(token, options);
@@ -219,7 +237,7 @@ public static class VerifyToken
         if (jwk == null)
         {
             var keys = await FetchJwksAsync(options);
-            _jwkCache.Set(cacheKey, JsonConvert.SerializeObject(keys));
+            _jwkCache.Set(cacheKey, SerializeJwks(keys));
 
             jwk = FindKey(keys, kid) ??
                 throw new TokenVerificationException(TokenVerificationErrorReason.JWK_KID_MISMATCH);
@@ -330,13 +348,26 @@ public static class VerifyToken
 
         try
         {
-            return JsonConvert.DeserializeObject<List<Jwk>>(cached);
+            return DeserializeJwks<List<Jwk>>(cached);
         }
         catch (JsonException)
         {
             _jwkCache.Remove(cacheKey);
             return null;
         }
+    }
+
+    private static string SerializeJwks(List<Jwk> keys)
+    {
+        using var writer = new StringWriter();
+        JwksSerializer.Serialize(writer, keys);
+        return writer.ToString();
+    }
+
+    private static T? DeserializeJwks<T>(string json)
+    {
+        using var reader = new JsonTextReader(new StringReader(json));
+        return JwksSerializer.Deserialize<T>(reader);
     }
 
     /// <summary>
@@ -349,7 +380,7 @@ public static class VerifyToken
     /// <returns>An instance-scoped cache key. The secret key is hashed, never retained.</returns>
     private static string JwksCacheKey(VerifyTokenOptions options)
     {
-        var scope = SHA256.HashData(Encoding.UTF8.GetBytes($"{options.ApiUrl}\0{options.SecretKey}"));
+        var scope = SHA256.HashData(Encoding.UTF8.GetBytes($"{options.ApiUrl}\0{options.ApiVersion}\0{options.SecretKey}"));
         return Convert.ToHexString(scope);
     }
 
@@ -435,7 +466,7 @@ public static class VerifyToken
             JwksDocument? jwks;
             try
             {
-                jwks = JsonConvert.DeserializeObject<JwksDocument>(responseBody);
+                jwks = DeserializeJwks<JwksDocument>(responseBody);
             }
             catch (JsonException ex)
             {
