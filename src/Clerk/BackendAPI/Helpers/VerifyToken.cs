@@ -225,7 +225,7 @@ public static class VerifyToken
         var header = ParseHeader(token) ??
             throw new TokenVerificationException(TokenVerificationErrorReason.JWK_KID_MISMATCH);
         var alg = ParseAlgorithm(header);
-        var kid = header.Kid ??
+        var kid = ReadHeaderParameter(() => header.Kid) ??
             throw new TokenVerificationException(TokenVerificationErrorReason.JWK_KID_MISMATCH);
 
         var cacheKey = JwksCacheKey(options);
@@ -429,11 +429,28 @@ public static class VerifyToken
     /// <exception cref="TokenVerificationException">if the algorithm is missing or unsupported.</exception>
     private static string ParseAlgorithm(JwtHeader header)
     {
-        var alg = header.Alg;
+        var alg = ReadHeaderParameter(() => header.Alg);
         if (alg == null || !SupportedAlgorithms.Contains(alg))
             throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID);
 
         return alg;
+    }
+
+    /// <summary>
+    ///     Reads a string header parameter. The getters on <see cref="JwtHeader"/> throw when the
+    ///     parameter is present but not a string (for example {"alg":[1]}).
+    /// </summary>
+    /// <exception cref="TokenVerificationException">if the parameter cannot be read.</exception>
+    private static string? ReadHeaderParameter(Func<string?> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception ex)
+        {
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, ex);
+        }
     }
 
     /// <summary>
@@ -457,11 +474,23 @@ public static class VerifyToken
             var jwksUrl = $"{options.ApiUrl}/{options.ApiVersion}/jwks";
 
 
-            var httpResponse = await client.GetAsync(jwksUrl);
-            if (!httpResponse.IsSuccessStatusCode)
-                throw new TokenVerificationException(TokenVerificationErrorReason.JWK_FAILED_TO_LOAD);
+            string responseBody;
+            try
+            {
+                var httpResponse = await client.GetAsync(jwksUrl);
+                if (!httpResponse.IsSuccessStatusCode)
+                    throw new TokenVerificationException(TokenVerificationErrorReason.JWK_FAILED_TO_LOAD);
 
-            var responseBody = await httpResponse.Content.ReadAsStringAsync();
+                responseBody = await httpResponse.Content.ReadAsStringAsync();
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new TokenVerificationException(TokenVerificationErrorReason.JWK_FAILED_TO_LOAD, ex);
+            }
+            catch (TaskCanceledException ex)
+            {
+                throw new TokenVerificationException(TokenVerificationErrorReason.JWK_FAILED_TO_LOAD, ex);
+            }
 
             JwksDocument? jwks;
             try

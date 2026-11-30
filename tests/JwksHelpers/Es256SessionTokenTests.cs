@@ -183,6 +183,33 @@ namespace JwksHelpers.Tests
             Assert.Equal(0, fetchCount);
         }
 
+        [Theory]
+        [InlineData("{\"alg\":[1],\"kid\":\"ins_es256\"}")]
+        [InlineData("{\"alg\":\"RS256\",\"kid\":[1]}")]
+        public async Task TestVerifyTokenEs256_NonStringHeaderParameter_RejectedAsInvalid(string header)
+        {
+            var token = Base64Url(header) + "." + Base64Url("{\"sub\":\"user_es256\"}") + "." + Base64Url("sig");
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, RemoteOptions()));
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal(0, fetchCount);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenEs256_JwksUnreachable_FailedToLoad()
+        {
+            // Nothing listens on this port, so the JWKS request fails to connect.
+            var options = new VerifyTokenOptions(secretKey: SecretKey, apiUrl: $"http://127.0.0.1:{FreePort()}");
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(SignEs256(ec, EcKid), options));
+
+            Assert.Equal(TokenVerificationErrorReason.JWK_FAILED_TO_LOAD, ex.Reason);
+            Assert.IsType<System.Net.Http.HttpRequestException>(ex.InnerException);
+        }
+
         [Fact]
         public async Task TestVerifyTokenEs256_UnknownKid_RefetchesOnceThenVerifies()
         {
