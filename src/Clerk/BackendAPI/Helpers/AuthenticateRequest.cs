@@ -23,6 +23,8 @@ public static class AuthenticateRequest
     ///     or the HTTP Authorization header.
     ///     Then the session token is verified: networklessly if the options.jwtKey
     ///     is provided, otherwise by fetching the JWKS from Clerk's Backend API.
+    ///     The JWKS is also fetched when the options.jwtKey cannot verify the token's
+    ///     algorithm (for example an RSA key and an ES256 token) and a secret key is set.
     /// </summary>
     /// <param name="request">The HTTP request</param>
     /// <param name="options">The request authentication options</param>
@@ -78,9 +80,11 @@ public static class AuthenticateRequest
         }
         else
         {
-            // Session tokens can use either JWT key or secret key
+            // Session tokens can use either JWT key or secret key. With both, a JWT key that cannot
+            // verify the token's algorithm falls back to the JWKS fetched with the secret key.
             if (options.JwtKey != null)
                 verifyTokenOptions = new VerifyTokenOptions(
+                    secretKey: options.SecretKey,
                     jwtKey: options.JwtKey,
                     audiences: options.Audiences,
                     authorizedParties: options.AuthorizedParties,
