@@ -204,9 +204,10 @@ namespace JwksHelpers.Tests
             DateTime? notBefore = null,
             DateTime? expires = null,
             string? audience = null,
-            IEnumerable<string>? authorizedParties = null)
+            IEnumerable<string>? authorizedParties = null,
+            int keySize = 3072)
         {
-            var rsa = RSA.Create(2048);
+            var rsa = RSA.Create(keySize);
             var rsaSecurityKey = new RsaSecurityKey(rsa)
             {
                 KeyId = keyId ?? "ins_abcdefghijklmnopqrstuvwxyz0"
