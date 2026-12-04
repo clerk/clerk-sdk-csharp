@@ -69,9 +69,27 @@ namespace JwksHelpers.Tests
             Assert.Equal(new[] { secretB, secretA }, fetchLog);
         }
 
-        private static (string token, string jwks) MakeTenant(string kid)
+        // Instances sign with 2048-bit RSA keys today and are moving to 3072-bit
+        // keys, so a key of either size fetched from the JWKS must verify.
+        [Theory]
+        [InlineData(2048)]
+        [InlineData(3072)]
+        public async Task RemoteKeyOfEachRsaKeySizeVerifies(int keySize)
         {
-            var rsa = RSA.Create(2048);
+            var secret = $"sk_test_rsa_{keySize}";
+            var (token, jwks) = MakeTenant($"ins_rsa_{keySize}", keySize);
+            jwksBySecretKey[secret] = jwks;
+
+            var claims = await VerifyToken.VerifyTokenAsync(
+                token, new VerifyTokenOptions(secretKey: secret, apiUrl: apiUrl, skipJwksCache: true));
+
+            Assert.Equal($"https://clerk.ins_rsa_{keySize}.test", claims.FindFirst("iss")?.Value);
+            Assert.Equal(new[] { secret }, fetchLog);
+        }
+
+        private static (string token, string jwks) MakeTenant(string kid, int keySize = 3072)
+        {
+            var rsa = RSA.Create(keySize);
             var signingCredentials = new SigningCredentials(
                 new RsaSecurityKey(rsa) { KeyId = kid }, SecurityAlgorithms.RsaSha256);
 

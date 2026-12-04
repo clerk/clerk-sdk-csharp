@@ -152,6 +152,20 @@ namespace JwksHelpers.Tests
             }
         }
 
+        // Instances sign with 2048-bit RSA keys today and are moving to 3072-bit
+        // keys, so a pinned key of either size must verify.
+        [Theory]
+        [InlineData(2048)]
+        [InlineData(3072)]
+        public async Task TestVerifyTokenLocalKeyOfEachRsaKeySize(int keySize)
+        {
+            var (token, jwtKey) = Utils.GenerateTokenKeyPair(keySize: keySize);
+
+            var claims = await VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey));
+
+            Assert.Equal("https://test.com", claims.FindFirst("iss")?.Value);
+        }
+
         [Fact]
         public async Task TestVerifyTokenExpired()
         {
