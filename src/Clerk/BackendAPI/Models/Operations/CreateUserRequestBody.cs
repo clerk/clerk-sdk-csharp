@@ -244,6 +244,12 @@ namespace Clerk.BackendAPI.Models.Operations
         public bool? BypassClientTrust { get; set; } = null;
 
         /// <summary>
+        /// When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. Use it for the account you give App Store and Google Play reviewers. Turning it on requires the Native API, a password, and an instance that does not require multi-factor authentication.
+        /// </summary>
+        [JsonProperty("app_review_account")]
+        public bool? AppReviewAccount { get; set; } = null;
+
+        /// <summary>
         /// When set to `true`, the user is created already banned and cannot sign in.<br/>
         /// Requires the same plan support as the ban user endpoint.
         /// </summary>

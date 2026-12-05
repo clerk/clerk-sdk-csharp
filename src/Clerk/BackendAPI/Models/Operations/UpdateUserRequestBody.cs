@@ -11,6 +11,7 @@ namespace Clerk.BackendAPI.Models.Operations
 {
     using Clerk.BackendAPI.Utils;
     using Newtonsoft.Json;
+    using System;
     using System.Collections.Generic;
 
     public class UpdateUserRequestBody
@@ -129,6 +130,21 @@ namespace Clerk.BackendAPI.Models.Operations
         public bool? SignOutOfOtherSessions { get; set; } = null;
 
         /// <summary>
+        /// When set to `true`, also forgets all of the user's devices.<br/>
+        /// The user's next sign-in on any device counts as a new device. It can require a Device Trust challenge, and Clerk can send the new device email.<br/>
+        /// This parameter can only be used when providing a `password` or `password_digest` and setting `sign_out_of_other_sessions` to `true`. Otherwise, a 422 is returned and the user is not updated.
+        /// </summary>
+        [JsonProperty("reset_device_trust")]
+        public bool? ResetDeviceTrust { get; set; } = null;
+
+        /// <summary>
+        /// Use `reset_device_trust` instead. The devices are forgotten when either parameter is `true`.
+        /// </summary>
+        [Obsolete("This field will be removed in a future release, please migrate away from it as soon as possible")]
+        [JsonProperty("reset_client_trust")]
+        public bool? ResetClientTrust { get; set; } = null;
+
+        /// <summary>
         /// In case TOTP is configured on the instance, you can provide the secret to enable it on the specific user without the need to reset it.
         /// </summary>
         [JsonProperty("totp_secret")]
@@ -181,5 +197,11 @@ namespace Clerk.BackendAPI.Models.Operations
         /// </summary>
         [JsonProperty("bypass_client_trust")]
         public bool? BypassClientTrust { get; set; } = null;
+
+        /// <summary>
+        /// When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. Use it for the account you give App Store and Google Play reviewers. Turning it on requires the Native API, a password, and an instance that does not require multi-factor authentication.
+        /// </summary>
+        [JsonProperty("app_review_account")]
+        public bool? AppReviewAccount { get; set; } = null;
     }
 }
