@@ -92,14 +92,22 @@ namespace Clerk.BackendAPI
         /// Retrieve the details of a user.
         /// </remarks>
         /// <param name="userId">The ID of the user to retrieve.</param>
+        /// <param name="includeDirectoryData">
+        /// When `true`, the user includes `directories`, their Directory Sync links and the groups they<br/>
+        /// belong to in each directory.
+        /// </param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
         /// <returns>An awaitable task that returns a <see cref="GetUserResponse"/> response envelope when completed.</returns>
         /// <exception cref="ArgumentNullException">The required parameter <paramref name="userId"/> is null.</exception>
         /// <exception cref="HttpRequestException">The HTTP request failed due to network issues.</exception>
         /// <exception cref="ResponseValidationException">The response body could not be deserialized.</exception>
-        /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 401 or 404 response.</exception>
+        /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 401, 404 or 422 response.</exception>
         /// <exception cref="SDKError">Default API Exception. Thrown when the API returns a 4XX or 5XX response.</exception>
-        public  Task<GetUserResponse> GetAsync(string userId, RetryConfig? retryConfig = null);
+        public  Task<GetUserResponse> GetAsync(
+            string userId,
+            bool? includeDirectoryData = null,
+            RetryConfig? retryConfig = null
+        );
 
         /// <summary>
         /// Update a user.
@@ -803,7 +811,9 @@ namespace Clerk.BackendAPI
         /// Set a user's password as compromised.
         /// </summary>
         /// <remarks>
-        /// Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.
+        /// Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.<br/>
+        /// When the password was not already compromised, or when `revoke_all_sessions` is `true`, it also marks all of the user's devices as untrusted. On instances with Device Trust enabled, the next password sign-in on any of those devices can require a Device Trust challenge.<br/>
+        /// Calling it again on a password that is already compromised, without `revoke_all_sessions`, changes nothing.
         /// </remarks>
         /// <param name="userId">The ID of the user to set the password as compromised.</param>
         /// <param name="requestBody">A <see cref="SetUserPasswordCompromisedRequestBody"/> parameter.</param>
@@ -1431,20 +1441,29 @@ namespace Clerk.BackendAPI
         /// Retrieve the details of a user.
         /// </remarks>
         /// <param name="userId">The ID of the user to retrieve.</param>
+        /// <param name="includeDirectoryData">
+        /// When `true`, the user includes `directories`, their Directory Sync links and the groups they<br/>
+        /// belong to in each directory.
+        /// </param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
         /// <returns>An awaitable task that returns a <see cref="GetUserResponse"/> response envelope when completed.</returns>
         /// <exception cref="ArgumentNullException">The required parameter <paramref name="userId"/> is null.</exception>
         /// <exception cref="HttpRequestException">The HTTP request failed due to network issues.</exception>
         /// <exception cref="ResponseValidationException">The response body could not be deserialized.</exception>
-        /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 401 or 404 response.</exception>
+        /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 401, 404 or 422 response.</exception>
         /// <exception cref="SDKError">Default API Exception. Thrown when the API returns a 4XX or 5XX response.</exception>
-        public async  Task<GetUserResponse> GetAsync(string userId, RetryConfig? retryConfig = null)
+        public async  Task<GetUserResponse> GetAsync(
+            string userId,
+            bool? includeDirectoryData = null,
+            RetryConfig? retryConfig = null
+        )
         {
             if (userId == null) throw new ArgumentNullException(nameof(userId));
 
             var request = new GetUserRequest()
             {
                 UserId = userId,
+                IncludeDirectoryData = includeDirectoryData,
             };
 
             string baseUrl = this.SDKConfiguration.GetTemplatedServerUrl();
@@ -1561,7 +1580,7 @@ namespace Clerk.BackendAPI
 
                 throw new Models.Errors.SDKError("Unknown content type received", httpRequest, httpResponse, await httpResponse.Content.ReadAsStringAsync());
             }
-            else if(new List<int>{400, 401, 404}.Contains(responseStatusCode))
+            else if(new List<int>{400, 401, 404, 422}.Contains(responseStatusCode))
             {
                 if(Utilities.IsContentTypeMatch("application/json", contentType))
                 {
@@ -7589,7 +7608,9 @@ namespace Clerk.BackendAPI
         /// Set a user's password as compromised.
         /// </summary>
         /// <remarks>
-        /// Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.
+        /// Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.<br/>
+        /// When the password was not already compromised, or when `revoke_all_sessions` is `true`, it also marks all of the user's devices as untrusted. On instances with Device Trust enabled, the next password sign-in on any of those devices can require a Device Trust challenge.<br/>
+        /// Calling it again on a password that is already compromised, without `revoke_all_sessions`, changes nothing.
         /// </remarks>
         /// <param name="userId">The ID of the user to set the password as compromised.</param>
         /// <param name="requestBody">A <see cref="SetUserPasswordCompromisedRequestBody"/> parameter.</param>

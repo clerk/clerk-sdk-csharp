@@ -85,7 +85,7 @@ namespace Clerk.BackendAPI.Models.Components
         public long CreatedAt { get; set; } = default!;
 
         /// <summary>
-        /// Unix timestamp of creation.
+        /// Unix timestamp of last update.
         /// </summary>
         [JsonProperty("updated_at")]
         public long UpdatedAt { get; set; } = default!;

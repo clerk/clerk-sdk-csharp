@@ -43,6 +43,18 @@ namespace Clerk.BackendAPI.Models.Operations
         [JsonProperty("act")]
         public Act? Act { get; set; }
 
+        /// <summary>
+        /// The default organization of the grant. Omitted when the grant has none.
+        /// </summary>
+        [JsonProperty("org_id")]
+        public string? OrgId { get; set; }
+
+        /// <summary>
+        /// The organizations the user granted in one consent, default first. Present only when two or more were granted.
+        /// </summary>
+        [JsonProperty("granted_orgs")]
+        public List<GrantedOrgs>? GrantedOrgs { get; set; }
+
         [JsonProperty("revoked")]
         public bool Revoked { get; set; } = default!;
 

@@ -35,6 +35,9 @@ namespace Clerk.BackendAPI.Models.Components
         [JsonProperty("x")]
         public string? X { get; set; }
 
+        [JsonProperty("y")]
+        public string? Y { get; set; }
+
         [JsonProperty("crv")]
         public string? Crv { get; set; }
     }
