@@ -78,8 +78,14 @@ public static class AuthenticateRequest
         }
         else
         {
-            if (VerifyToken.HasDisallowedCategory(sessionToken, VerifyToken.SessionTokenCategory))
-                return RequestState.SignedOut(TokenVerificationErrorReason.TOKEN_INVALID);
+            try
+            {
+                VerifyToken.EnsureAllowedCategory(sessionToken, VerifyToken.SessionTokenCategory);
+            }
+            catch (TokenVerificationException e)
+            {
+                return RequestState.SignedOut(e.Reason);
+            }
 
             // Session tokens can use either JWT key or secret key
             if (options.JwtKey != null)

@@ -16,6 +16,11 @@ public class TokenVerificationException : Exception
         Reason = reason;
     }
 
+    internal TokenVerificationException(ErrorReason reason, string message) : base(message)
+    {
+        Reason = reason;
+    }
+
     public override string ToString()
     {
         return Reason.Message;

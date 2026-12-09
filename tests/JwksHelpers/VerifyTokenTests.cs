@@ -192,7 +192,59 @@ namespace JwksHelpers.Tests
             );
 
             Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal("Invalid session token category.", ex.Message);
             Assert.Null(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenAcceptsHandBuiltSessionToken()
+        {
+            var (token, jwtKey) = Utils.GenerateTokenWithHeader(
+                $"{{\"alg\":\"RS256\",\"typ\":\"JWT\",\"cat\":\"{Utils.SessionTokenCategory}\"}}");
+
+            var claims = await VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey));
+
+            Assert.Equal("https://test.com", claims.FindFirst("iss")?.Value);
+        }
+
+        [Theory]
+        [InlineData("[\"cl_B7d4PD111AAA\"]")]
+        [InlineData("{\"cat\":\"cl_B7d4PD111AAA\"}")]
+        [InlineData("null")]
+        [InlineData("111")]
+        [InlineData("true")]
+        [InlineData("\"\"")]
+        public async Task TestVerifyTokenRejectsNonStringCategory(string categoryJson)
+        {
+            var (token, jwtKey) = Utils.GenerateTokenWithHeader(
+                $"{{\"alg\":\"RS256\",\"typ\":\"JWT\",\"cat\":{categoryJson}}}");
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal("Invalid session token category.", ex.Message);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenRejectsEncryptedToken()
+        {
+            var (_, jwtKey) = Utils.GenerateTokenKeyPair();
+            var header = $"{{\"alg\":\"RSA-OAEP\",\"enc\":\"A256GCM\",\"typ\":\"JWT\",\"cat\":\"{Utils.SessionTokenCategory}\"}}";
+            var token = string.Join(".",
+                Utils.Base64UrlEncode(Encoding.UTF8.GetBytes(header)),
+                Utils.Base64UrlEncode(RandomNumberGenerator.GetBytes(384)),
+                Utils.Base64UrlEncode(RandomNumberGenerator.GetBytes(12)),
+                Utils.Base64UrlEncode(RandomNumberGenerator.GetBytes(64)),
+                Utils.Base64UrlEncode(RandomNumberGenerator.GetBytes(16)));
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal("Invalid session token category.", ex.Message);
         }
 
         [Fact]

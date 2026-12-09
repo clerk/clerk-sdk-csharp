@@ -22,6 +22,7 @@ public static class VerifyToken
     private static readonly Cache _jwkCache = new Cache();
     internal const string SessionTokenCategory = "cl_B7d4PD111AAA";
     private const string JwtTemplateCategory = "cl_B7d4PD222AAA";
+    private const string InvalidCategoryMessage = "Invalid session token category.";
 
     public static async Task<ClaimsPrincipal> VerifyTokenAsync(string token, VerifyTokenOptions options)
     {
@@ -43,8 +44,7 @@ public static class VerifyToken
 
     private static async Task<ClaimsPrincipal> VerifySessionTokenAsync(string token, VerifyTokenOptions options)
     {
-        if (HasDisallowedCategory(token, SessionTokenCategory, JwtTemplateCategory))
-            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID);
+        EnsureAllowedCategory(token, SessionTokenCategory, JwtTemplateCategory);
 
         using var rsa = options.JwtKey != null
             ? GetLocalJwtKey(options.JwtKey)
@@ -108,19 +108,23 @@ public static class VerifyToken
         return claims;
     }
 
-    internal static bool HasDisallowedCategory(string token, params string[] allowedCategories)
+    internal static void EnsureAllowedCategory(string token, params string[] allowedCategories)
     {
-        var handler = new JwtSecurityTokenHandler();
-        if (!handler.CanReadToken(token)) return true;
+        JwtSecurityToken jwt;
         try
         {
-            handler.ReadJwtToken(token).Header.TryGetValue("cat", out var category);
-            return !(category is string value && allowedCategories.Contains(value));
+            jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return true;
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, ex);
         }
+
+        var isCompactJws = token.Count(c => c == '.') == 2 && jwt.InnerToken == null;
+        if (!isCompactJws
+            || !jwt.Header.TryGetValue("cat", out var category)
+            || !(category is string value && allowedCategories.Contains(value)))
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, InvalidCategoryMessage);
     }
 
     /// <summary>

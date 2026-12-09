@@ -458,6 +458,32 @@ namespace JwksHelpers.Tests
             }
         }
 
+        [Theory]
+        [InlineData(Utils.JwtTemplateCategory)]
+        [InlineData(Utils.IdTokenCategory)]
+        public async Task TestAuthenticateRequestSecretKeyRejectsNonSessionCategories(string category)
+        {
+            var (token, _) = Utils.GenerateTokenKeyPair(category: category);
+            var arOptions = new AuthenticateRequestOptions(secretKey: "sk_test_unused");
+
+            var state = await AuthenticateRequest.AuthenticateRequestAsync(CreateHttpContextWithToken(token).Request, arOptions);
+
+            Assert.True(state.IsSignedOut());
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, state.ErrorReason);
+        }
+
+        [Fact]
+        public async Task TestAuthenticateRequestRejectsUnreadableToken()
+        {
+            var arOptions = new AuthenticateRequestOptions(secretKey: "sk_test_unused");
+
+            var state = await AuthenticateRequest.AuthenticateRequestAsync(
+                CreateHttpContextWithToken("invalid.session.token").Request, arOptions);
+
+            Assert.True(state.IsSignedOut());
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, state.ErrorReason);
+        }
+
         #endregion
 
         #region Token Type Detection Tests

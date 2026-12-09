@@ -249,13 +249,30 @@ namespace JwksHelpers.Tests
 
             var tokenString = WriteToken(tokenDescriptor, category);
 
-            var publicKeyBytes = rsa.ExportSubjectPublicKeyInfo();
+            return new Tuple<string, string>(tokenString, PublicKeyPem(rsa));
+        }
+
+        internal static Tuple<string, string> GenerateTokenWithHeader(string headerJson)
+        {
+            using var rsa = RSA.Create(3072);
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var payload = $"{{\"iss\":\"https://test.com\",\"iat\":{now - 60},\"nbf\":{now - 60},\"exp\":{now + 60}}}";
+            var signingInput = $"{Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson))}.{Base64UrlEncode(Encoding.UTF8.GetBytes(payload))}";
+            var signature = rsa.SignData(Encoding.ASCII.GetBytes(signingInput), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+            return new Tuple<string, string>($"{signingInput}.{Base64UrlEncode(signature)}", PublicKeyPem(rsa));
+        }
+
+        internal static string Base64UrlEncode(byte[] bytes) =>
+            Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        private static string PublicKeyPem(RSA rsa)
+        {
             var pem = new StringBuilder();
             pem.AppendLine("-----BEGIN PUBLIC KEY-----");
-            pem.AppendLine(Convert.ToBase64String(publicKeyBytes, Base64FormattingOptions.InsertLineBreaks));
+            pem.AppendLine(Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo(), Base64FormattingOptions.InsertLineBreaks));
             pem.AppendLine("-----END PUBLIC KEY-----");
-
-            return new Tuple<string, string>(tokenString, pem.ToString());
+            return pem.ToString();
         }
     }
 }
