@@ -93,8 +93,7 @@ namespace JwksHelpers.Tests
             var signingCredentials = new SigningCredentials(
                 new RsaSecurityKey(rsa) { KeyId = kid }, SecurityAlgorithms.RsaSha256);
 
-            var handler = new JwtSecurityTokenHandler();
-            var token = handler.WriteToken(handler.CreateToken(new SecurityTokenDescriptor
+            var token = Utils.WriteToken(new SecurityTokenDescriptor
             {
                 SigningCredentials = signingCredentials,
                 Subject = new ClaimsIdentity(new[] { new Claim("sub", $"user_{kid}") }),
@@ -102,7 +101,7 @@ namespace JwksHelpers.Tests
                 IssuedAt = DateTime.UtcNow.AddMinutes(-1),
                 NotBefore = DateTime.UtcNow.AddMinutes(-1),
                 Expires = DateTime.UtcNow.AddMinutes(10)
-            }));
+            });
 
             var parameters = rsa.ExportParameters(false);
             var jwks = "{\"keys\":[{\"use\":\"sig\",\"kty\":\"RSA\",\"alg\":\"RS256\""

@@ -20,6 +20,9 @@ namespace Clerk.BackendAPI.Helpers.Jwks;
 public static class VerifyToken
 {
     private static readonly Cache _jwkCache = new Cache();
+    internal const string SessionTokenCategory = "cl_B7d4PD111AAA";
+    private const string JwtTemplateCategory = "cl_B7d4PD222AAA";
+
     public static async Task<ClaimsPrincipal> VerifyTokenAsync(string token, VerifyTokenOptions options)
     {
         var tokenType = TokenTypeHelper.GetTokenType(token);
@@ -40,6 +43,9 @@ public static class VerifyToken
 
     private static async Task<ClaimsPrincipal> VerifySessionTokenAsync(string token, VerifyTokenOptions options)
     {
+        if (HasDisallowedCategory(token, SessionTokenCategory, JwtTemplateCategory))
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID);
+
         using var rsa = options.JwtKey != null
             ? GetLocalJwtKey(options.JwtKey)
             : await GetRemoteJwtKeyAsync(token, options);
@@ -100,6 +106,21 @@ public static class VerifyToken
 
         claims = OrganizationClaimsProcessor.ProcessOrganizationClaims(claims);
         return claims;
+    }
+
+    internal static bool HasDisallowedCategory(string token, params string[] allowedCategories)
+    {
+        var handler = new JwtSecurityTokenHandler();
+        if (!handler.CanReadToken(token)) return true;
+        try
+        {
+            handler.ReadJwtToken(token).Header.TryGetValue("cat", out var category);
+            return !(category is string value && allowedCategories.Contains(value));
+        }
+        catch (Exception)
+        {
+            return true;
+        }
     }
 
     /// <summary>

@@ -166,6 +166,48 @@ namespace JwksHelpers.Tests
             Assert.Equal("https://test.com", claims.FindFirst("iss")?.Value);
         }
 
+        [Theory]
+        [InlineData(Utils.SessionTokenCategory)]
+        [InlineData(Utils.JwtTemplateCategory)]
+        public async Task TestVerifyTokenAcceptsSessionAndTemplateCategories(string category)
+        {
+            var (token, jwtKey) = Utils.GenerateTokenKeyPair(category: category);
+
+            var claims = await VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey));
+
+            Assert.Equal("https://test.com", claims.FindFirst("iss")?.Value);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(Utils.M2MTokenCategory)]
+        [InlineData(Utils.IdTokenCategory)]
+        [InlineData("cl_unknown")]
+        public async Task TestVerifyTokenRejectsOtherCategories(string? category)
+        {
+            var (token, jwtKey) = Utils.GenerateTokenKeyPair(category: category);
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Null(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenRejectsCategoryBeforeFetchingJwks()
+        {
+            var (token, _) = Utils.GenerateTokenKeyPair(category: Utils.IdTokenCategory);
+            var vtOptions = new VerifyTokenOptions(secretKey: "sk_test_unused", apiUrl: "http://127.0.0.1:1");
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, vtOptions)
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+        }
+
         [Fact]
         public async Task TestVerifyTokenExpired()
         {
@@ -354,8 +396,7 @@ namespace JwksHelpers.Tests
                 NotBefore = jwtToken.ValidFrom,
                 Expires = jwtToken.ValidTo
             };
-            var newToken = tokenHandler.CreateToken(tokenDescriptor);
-            var newTokenString = tokenHandler.WriteToken(newToken);
+            var newTokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(newTokenString, vtOptions);
             Assert.Equal("org_123", result.FindFirst("org_id")?.Value);
@@ -406,8 +447,7 @@ namespace JwksHelpers.Tests
                 NotBefore = jwtToken.ValidFrom,
                 Expires = jwtToken.ValidTo
             };
-            var newToken = tokenHandler.CreateToken(tokenDescriptor);
-            var newTokenString = tokenHandler.WriteToken(newToken);
+            var newTokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(newTokenString, vtOptions);
             Assert.Null(result.FindFirst("org_id"));
@@ -447,8 +487,7 @@ namespace JwksHelpers.Tests
                 NotBefore = jwtToken.ValidFrom,
                 Expires = jwtToken.ValidTo
             };
-            var newToken = tokenHandler.CreateToken(tokenDescriptor);
-            var newTokenString = tokenHandler.WriteToken(newToken);
+            var newTokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(newTokenString, vtOptions);
             Assert.Null(result.FindFirst("org_id"));
@@ -495,8 +534,7 @@ namespace JwksHelpers.Tests
                 NotBefore = DateTime.UtcNow,
                 Expires = DateTime.UtcNow.AddMinutes(1)
             };
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-            var tokenString = tokenHandler.WriteToken(token);
+            var tokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(tokenString, vtOptions);
             // Debug output
@@ -548,8 +586,7 @@ namespace JwksHelpers.Tests
                 NotBefore = DateTime.UtcNow,
                 Expires = DateTime.UtcNow.AddMinutes(1)
             };
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-            var tokenString = tokenHandler.WriteToken(token);
+            var tokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(tokenString, vtOptions);
             // Debug output
@@ -617,8 +654,7 @@ namespace JwksHelpers.Tests
                 NotBefore = jwtToken.ValidFrom,
                 Expires = jwtToken.ValidTo
             };
-            var newToken = tokenHandler.CreateToken(tokenDescriptor);
-            var newTokenString = tokenHandler.WriteToken(newToken);
+            var newTokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(newTokenString, vtOptions);
             var orgClaim = result.FindFirst("o");

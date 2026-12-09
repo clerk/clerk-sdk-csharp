@@ -146,6 +146,18 @@ namespace JwksHelpers.Tests
 
     public class Utils
     {
+        public const string SessionTokenCategory = "cl_B7d4PD111AAA";
+        public const string JwtTemplateCategory = "cl_B7d4PD222AAA";
+        public const string M2MTokenCategory = "cl_B7d4PD333AAA";
+        public const string IdTokenCategory = "cl_B7d4PD444AAA";
+
+        internal static string WriteToken(SecurityTokenDescriptor descriptor, string? category = SessionTokenCategory)
+        {
+            var handler = new JwtSecurityTokenHandler();
+            var header = new JwtHeader(descriptor.SigningCredentials);
+            if (category != null) header["cat"] = category;
+            return handler.WriteToken(new JwtSecurityToken(header, handler.CreateJwtSecurityToken(descriptor).Payload));
+        }
 
         internal static void WarnTokenIsExpired(string? message = "")
         {
@@ -205,7 +217,8 @@ namespace JwksHelpers.Tests
             DateTime? expires = null,
             string? audience = null,
             IEnumerable<string>? authorizedParties = null,
-            int keySize = 3072)
+            int keySize = 3072,
+            string? category = SessionTokenCategory)
         {
             var rsa = RSA.Create(keySize);
             var rsaSecurityKey = new RsaSecurityKey(rsa)
@@ -223,7 +236,6 @@ namespace JwksHelpers.Tests
                 }
             }
 
-            var tokenHandler = new JwtSecurityTokenHandler();
             var tokenDescriptor = new SecurityTokenDescriptor
             {
                 SigningCredentials = signingCredentials,
@@ -235,8 +247,7 @@ namespace JwksHelpers.Tests
                 Expires = expires ?? DateTime.UtcNow.AddMinutes(1)
             };
 
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-            var tokenString = tokenHandler.WriteToken(token);
+            var tokenString = WriteToken(tokenDescriptor, category);
 
             var publicKeyBytes = rsa.ExportSubjectPublicKeyInfo();
             var pem = new StringBuilder();

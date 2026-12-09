@@ -420,6 +420,46 @@ namespace JwksHelpers.Tests
 
         #endregion
 
+        #region Token Category Tests
+
+        [Fact]
+        public async Task TestAuthenticateRequestAcceptsSessionCategory()
+        {
+            var (token, jwtKey) = Utils.GenerateTokenKeyPair(category: Utils.SessionTokenCategory);
+            var arOptions = new AuthenticateRequestOptions(jwtKey: jwtKey);
+
+            var state = await AuthenticateRequest.AuthenticateRequestAsync(CreateHttpContextWithToken(token).Request, arOptions);
+
+            Assert.True(state.IsSignedIn());
+            Assert.Equal(token, state.Token);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(Utils.JwtTemplateCategory)]
+        [InlineData(Utils.M2MTokenCategory)]
+        [InlineData(Utils.IdTokenCategory)]
+        public async Task TestAuthenticateRequestRejectsNonSessionCategories(string? category)
+        {
+            var (token, jwtKey) = Utils.GenerateTokenKeyPair(category: category);
+            var arOptions = new AuthenticateRequestOptions(jwtKey: jwtKey);
+
+            var bearerState = await AuthenticateRequest.AuthenticateRequestAsync(CreateHttpContextWithToken(token).Request, arOptions);
+
+            var cookieContext = new DefaultHttpContext();
+            cookieContext.Request.Headers["Cookie"] = $"__session={token}";
+            var cookieState = await AuthenticateRequest.AuthenticateRequestAsync(cookieContext.Request, arOptions);
+
+            foreach (var state in new[] { bearerState, cookieState })
+            {
+                Assert.True(state.IsSignedOut());
+                Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, state.ErrorReason);
+                Assert.Null(state.Claims);
+            }
+        }
+
+        #endregion
+
         #region Token Type Detection Tests
 
         [Theory]
