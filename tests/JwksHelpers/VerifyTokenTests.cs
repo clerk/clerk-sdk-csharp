@@ -193,7 +193,36 @@ namespace JwksHelpers.Tests
 
             Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
             Assert.Equal("Invalid session token category.", ex.Message);
+            Assert.Equal("Invalid session token category.", ex.ToString());
             Assert.Null(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenKeepsParseErrorForUnreadableToken()
+        {
+            var (_, jwtKey) = Utils.GenerateTokenKeyPair();
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync("invalid.session.token", new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID.Message, ex.ToString());
+            Assert.NotNull(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenRejectsHandshakeShapedToken()
+        {
+            var (token, jwtKey) = Utils.GenerateTokenWithHeader(
+                $"{{\"alg\":\"RS256\",\"typ\":\"JWT\",\"cat\":\"{Utils.SessionTokenCategory}\"}}", Utils.HandshakePayload);
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.IsType<SecurityTokenNoExpirationException>(ex.InnerException);
         }
 
         [Fact]

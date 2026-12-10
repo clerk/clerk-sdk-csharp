@@ -23,7 +23,7 @@ public class TokenVerificationException : Exception
 
     public override string ToString()
     {
-        return Reason.Message;
+        return Message;
     }
 }
 

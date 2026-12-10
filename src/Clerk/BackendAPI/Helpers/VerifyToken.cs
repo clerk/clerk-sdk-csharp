@@ -44,7 +44,7 @@ public static class VerifyToken
 
     private static async Task<ClaimsPrincipal> VerifySessionTokenAsync(string token, VerifyTokenOptions options)
     {
-        EnsureAllowedCategory(token, SessionTokenCategory, JwtTemplateCategory);
+        EnsureAllowedCategory(token, TokenVerificationErrorReason.TOKEN_INVALID, SessionTokenCategory, JwtTemplateCategory);
 
         using var rsa = options.JwtKey != null
             ? GetLocalJwtKey(options.JwtKey)
@@ -108,7 +108,7 @@ public static class VerifyToken
         return claims;
     }
 
-    internal static void EnsureAllowedCategory(string token, params string[] allowedCategories)
+    internal static void EnsureAllowedCategory(string token, ErrorReason mismatchReason, params string[] allowedCategories)
     {
         JwtSecurityToken jwt;
         try
@@ -120,11 +120,12 @@ public static class VerifyToken
             throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, ex);
         }
 
-        var isCompactJws = token.Count(c => c == '.') == 2 && jwt.InnerToken == null;
-        if (!isCompactJws
-            || !jwt.Header.TryGetValue("cat", out var category)
-            || !(category is string value && allowedCategories.Contains(value)))
+        if (token.Count(c => c == '.') != 2 || jwt.InnerToken != null)
             throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, InvalidCategoryMessage);
+
+        if (!jwt.Header.TryGetValue("cat", out var category)
+            || !(category is string value && allowedCategories.Contains(value)))
+            throw new TokenVerificationException(mismatchReason, InvalidCategoryMessage);
     }
 
     /// <summary>

@@ -16,6 +16,10 @@ public static class AuthErrorReason
         TOKEN_TYPE_NOT_SUPPORTED = new(
             "token-type-not-supported",
             "The provided token type is not supported. Expected one of: session_token, machine_token, oauth_token, or api_key."
+        ),
+        TOKEN_TYPE_MISMATCH = new(
+            "token-type-mismatch",
+            "The token is not a session token. Verify JWT template tokens with VerifyTokenAsync instead."
         );
 }
 

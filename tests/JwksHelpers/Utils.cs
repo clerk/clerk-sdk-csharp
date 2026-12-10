@@ -150,6 +150,7 @@ namespace JwksHelpers.Tests
         public const string JwtTemplateCategory = "cl_B7d4PD222AAA";
         public const string M2MTokenCategory = "cl_B7d4PD333AAA";
         public const string IdTokenCategory = "cl_B7d4PD444AAA";
+        public const string HandshakePayload = "{\"handshake\":[\"__session=token; Path=/; SameSite=Lax\",\"__client_uat=1700000000; Path=/; SameSite=Lax\"]}";
 
         internal static string WriteToken(SecurityTokenDescriptor descriptor, string? category = SessionTokenCategory)
         {
@@ -252,11 +253,11 @@ namespace JwksHelpers.Tests
             return new Tuple<string, string>(tokenString, PublicKeyPem(rsa));
         }
 
-        internal static Tuple<string, string> GenerateTokenWithHeader(string headerJson)
+        internal static Tuple<string, string> GenerateTokenWithHeader(string headerJson, string? payloadJson = null)
         {
             using var rsa = RSA.Create(3072);
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var payload = $"{{\"iss\":\"https://test.com\",\"iat\":{now - 60},\"nbf\":{now - 60},\"exp\":{now + 60}}}";
+            var payload = payloadJson ?? $"{{\"iss\":\"https://test.com\",\"iat\":{now - 60},\"nbf\":{now - 60},\"exp\":{now + 60}}}";
             var signingInput = $"{Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson))}.{Base64UrlEncode(Encoding.UTF8.GetBytes(payload))}";
             var signature = rsa.SignData(Encoding.ASCII.GetBytes(signingInput), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
 

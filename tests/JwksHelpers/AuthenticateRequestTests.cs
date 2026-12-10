@@ -453,7 +453,7 @@ namespace JwksHelpers.Tests
             foreach (var state in new[] { bearerState, cookieState })
             {
                 Assert.True(state.IsSignedOut());
-                Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, state.ErrorReason);
+                Assert.Equal(AuthErrorReason.TOKEN_TYPE_MISMATCH, state.ErrorReason);
                 Assert.Null(state.Claims);
             }
         }
@@ -469,7 +469,36 @@ namespace JwksHelpers.Tests
             var state = await AuthenticateRequest.AuthenticateRequestAsync(CreateHttpContextWithToken(token).Request, arOptions);
 
             Assert.True(state.IsSignedOut());
+            Assert.Equal(AuthErrorReason.TOKEN_TYPE_MISMATCH, state.ErrorReason);
+        }
+
+        [Theory]
+        [InlineData(Utils.SessionTokenCategory)]
+        [InlineData(Utils.JwtTemplateCategory)]
+        [InlineData(null)]
+        public async Task TestAuthenticateRequestMachineSecretKeyOnlyReportsMissingSecretKey(string? category)
+        {
+            var (token, _) = Utils.GenerateTokenKeyPair(category: category);
+            var arOptions = new AuthenticateRequestOptions(machineSecretKey: "ak_test_unused");
+
+            var state = await AuthenticateRequest.AuthenticateRequestAsync(CreateHttpContextWithToken(token).Request, arOptions);
+
+            Assert.True(state.IsSignedOut());
+            Assert.Equal(AuthErrorReason.SECRET_KEY_MISSING, state.ErrorReason);
+        }
+
+        [Fact]
+        public async Task TestAuthenticateRequestRejectsHandshakeShapedToken()
+        {
+            var (token, jwtKey) = Utils.GenerateTokenWithHeader(
+                $"{{\"alg\":\"RS256\",\"typ\":\"JWT\",\"cat\":\"{Utils.SessionTokenCategory}\"}}", Utils.HandshakePayload);
+            var arOptions = new AuthenticateRequestOptions(jwtKey: jwtKey);
+
+            var state = await AuthenticateRequest.AuthenticateRequestAsync(CreateHttpContextWithToken(token).Request, arOptions);
+
+            Assert.True(state.IsSignedOut());
             Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, state.ErrorReason);
+            Assert.Null(state.Claims);
         }
 
         [Fact]
