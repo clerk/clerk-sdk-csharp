@@ -97,6 +97,15 @@ public static class AuthenticateRequest
                 );
             else
                 return RequestState.SignedOut(AuthErrorReason.SECRET_KEY_MISSING);
+
+            try
+            {
+                VerifyToken.EnsureAllowedCategory(sessionToken, AuthErrorReason.TOKEN_TYPE_MISMATCH, VerifyToken.SessionTokenCategory);
+            }
+            catch (TokenVerificationException e)
+            {
+                return RequestState.SignedOut(e.Reason);
+            }
         }
 
         try

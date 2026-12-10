@@ -146,6 +146,19 @@ namespace JwksHelpers.Tests
 
     public class Utils
     {
+        public const string SessionTokenCategory = "cl_B7d4PD111AAA";
+        public const string JwtTemplateCategory = "cl_B7d4PD222AAA";
+        public const string M2MTokenCategory = "cl_B7d4PD333AAA";
+        public const string IdTokenCategory = "cl_B7d4PD444AAA";
+        public const string HandshakePayload = "{\"handshake\":[\"__session=token; Path=/; SameSite=Lax\",\"__client_uat=1700000000; Path=/; SameSite=Lax\"]}";
+
+        internal static string WriteToken(SecurityTokenDescriptor descriptor, string? category = SessionTokenCategory)
+        {
+            var handler = new JwtSecurityTokenHandler();
+            var header = new JwtHeader(descriptor.SigningCredentials);
+            if (category != null) header["cat"] = category;
+            return handler.WriteToken(new JwtSecurityToken(header, handler.CreateJwtSecurityToken(descriptor).Payload));
+        }
 
         internal static void WarnTokenIsExpired(string? message = "")
         {
@@ -205,7 +218,8 @@ namespace JwksHelpers.Tests
             DateTime? expires = null,
             string? audience = null,
             IEnumerable<string>? authorizedParties = null,
-            int keySize = 3072)
+            int keySize = 3072,
+            string? category = SessionTokenCategory)
         {
             var rsa = RSA.Create(keySize);
             var rsaSecurityKey = new RsaSecurityKey(rsa)
@@ -223,7 +237,6 @@ namespace JwksHelpers.Tests
                 }
             }
 
-            var tokenHandler = new JwtSecurityTokenHandler();
             var tokenDescriptor = new SecurityTokenDescriptor
             {
                 SigningCredentials = signingCredentials,
@@ -235,16 +248,32 @@ namespace JwksHelpers.Tests
                 Expires = expires ?? DateTime.UtcNow.AddMinutes(1)
             };
 
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-            var tokenString = tokenHandler.WriteToken(token);
+            var tokenString = WriteToken(tokenDescriptor, category);
 
-            var publicKeyBytes = rsa.ExportSubjectPublicKeyInfo();
+            return new Tuple<string, string>(tokenString, PublicKeyPem(rsa));
+        }
+
+        internal static Tuple<string, string> GenerateTokenWithHeader(string headerJson, string? payloadJson = null)
+        {
+            using var rsa = RSA.Create(3072);
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var payload = payloadJson ?? $"{{\"iss\":\"https://test.com\",\"iat\":{now - 60},\"nbf\":{now - 60},\"exp\":{now + 60}}}";
+            var signingInput = $"{Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson))}.{Base64UrlEncode(Encoding.UTF8.GetBytes(payload))}";
+            var signature = rsa.SignData(Encoding.ASCII.GetBytes(signingInput), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+            return new Tuple<string, string>($"{signingInput}.{Base64UrlEncode(signature)}", PublicKeyPem(rsa));
+        }
+
+        internal static string Base64UrlEncode(byte[] bytes) =>
+            Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        private static string PublicKeyPem(RSA rsa)
+        {
             var pem = new StringBuilder();
             pem.AppendLine("-----BEGIN PUBLIC KEY-----");
-            pem.AppendLine(Convert.ToBase64String(publicKeyBytes, Base64FormattingOptions.InsertLineBreaks));
+            pem.AppendLine(Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo(), Base64FormattingOptions.InsertLineBreaks));
             pem.AppendLine("-----END PUBLIC KEY-----");
-
-            return new Tuple<string, string>(tokenString, pem.ToString());
+            return pem.ToString();
         }
     }
 }

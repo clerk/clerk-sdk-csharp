@@ -87,14 +87,33 @@ namespace JwksHelpers.Tests
             Assert.Equal(new[] { secret }, fetchLog);
         }
 
-        private static (string token, string jwks) MakeTenant(string kid, int keySize = 3072)
+        [Fact]
+        public async Task RemoteVerificationChecksCategoryBeforeFetchingJwks()
+        {
+            const string secret = "sk_test_remote_category";
+            var (templateToken, jwks) = MakeTenant("ins_remote_category", category: Utils.JwtTemplateCategory);
+            var (idToken, _) = MakeTenant("ins_remote_category", category: Utils.IdTokenCategory);
+            jwksBySecretKey[secret] = jwks;
+            var options = new VerifyTokenOptions(secretKey: secret, apiUrl: apiUrl, skipJwksCache: true);
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(idToken, options)
+            );
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Empty(fetchLog);
+
+            var claims = await VerifyToken.VerifyTokenAsync(templateToken, options);
+            Assert.Equal("https://clerk.ins_remote_category.test", claims.FindFirst("iss")?.Value);
+            Assert.Equal(new[] { secret }, fetchLog);
+        }
+
+        private static (string token, string jwks) MakeTenant(string kid, int keySize = 3072, string? category = Utils.SessionTokenCategory)
         {
             var rsa = RSA.Create(keySize);
             var signingCredentials = new SigningCredentials(
                 new RsaSecurityKey(rsa) { KeyId = kid }, SecurityAlgorithms.RsaSha256);
 
-            var handler = new JwtSecurityTokenHandler();
-            var token = handler.WriteToken(handler.CreateToken(new SecurityTokenDescriptor
+            var token = Utils.WriteToken(new SecurityTokenDescriptor
             {
                 SigningCredentials = signingCredentials,
                 Subject = new ClaimsIdentity(new[] { new Claim("sub", $"user_{kid}") }),
@@ -102,7 +121,7 @@ namespace JwksHelpers.Tests
                 IssuedAt = DateTime.UtcNow.AddMinutes(-1),
                 NotBefore = DateTime.UtcNow.AddMinutes(-1),
                 Expires = DateTime.UtcNow.AddMinutes(10)
-            }));
+            }, category);
 
             var parameters = rsa.ExportParameters(false);
             var jwks = "{\"keys\":[{\"use\":\"sig\",\"kty\":\"RSA\",\"alg\":\"RS256\""

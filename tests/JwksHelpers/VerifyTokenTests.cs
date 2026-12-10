@@ -166,6 +166,129 @@ namespace JwksHelpers.Tests
             Assert.Equal("https://test.com", claims.FindFirst("iss")?.Value);
         }
 
+        [Theory]
+        [InlineData(Utils.SessionTokenCategory)]
+        [InlineData(Utils.JwtTemplateCategory)]
+        public async Task TestVerifyTokenAcceptsSessionAndTemplateCategories(string category)
+        {
+            var (token, jwtKey) = Utils.GenerateTokenKeyPair(category: category);
+
+            var claims = await VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey));
+
+            Assert.Equal("https://test.com", claims.FindFirst("iss")?.Value);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(Utils.M2MTokenCategory)]
+        [InlineData(Utils.IdTokenCategory)]
+        [InlineData("cl_unknown")]
+        public async Task TestVerifyTokenRejectsOtherCategories(string? category)
+        {
+            var (token, jwtKey) = Utils.GenerateTokenKeyPair(category: category);
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal("Invalid session token category.", ex.Message);
+            Assert.Equal("Invalid session token category.", ex.ToString());
+            Assert.Null(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenKeepsParseErrorForUnreadableToken()
+        {
+            var (_, jwtKey) = Utils.GenerateTokenKeyPair();
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync("invalid.session.token", new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID.Message, ex.ToString());
+            Assert.NotNull(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenRejectsHandshakeShapedToken()
+        {
+            var (token, jwtKey) = Utils.GenerateTokenWithHeader(
+                $"{{\"alg\":\"RS256\",\"typ\":\"JWT\",\"cat\":\"{Utils.SessionTokenCategory}\"}}", Utils.HandshakePayload);
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.IsType<SecurityTokenNoExpirationException>(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenAcceptsHandBuiltSessionToken()
+        {
+            var (token, jwtKey) = Utils.GenerateTokenWithHeader(
+                $"{{\"alg\":\"RS256\",\"typ\":\"JWT\",\"cat\":\"{Utils.SessionTokenCategory}\"}}");
+
+            var claims = await VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey));
+
+            Assert.Equal("https://test.com", claims.FindFirst("iss")?.Value);
+        }
+
+        [Theory]
+        [InlineData("[\"cl_B7d4PD111AAA\"]")]
+        [InlineData("{\"cat\":\"cl_B7d4PD111AAA\"}")]
+        [InlineData("null")]
+        [InlineData("111")]
+        [InlineData("true")]
+        [InlineData("\"\"")]
+        public async Task TestVerifyTokenRejectsNonStringCategory(string categoryJson)
+        {
+            var (token, jwtKey) = Utils.GenerateTokenWithHeader(
+                $"{{\"alg\":\"RS256\",\"typ\":\"JWT\",\"cat\":{categoryJson}}}");
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal("Invalid session token category.", ex.Message);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenRejectsEncryptedToken()
+        {
+            var (_, jwtKey) = Utils.GenerateTokenKeyPair();
+            var header = $"{{\"alg\":\"RSA-OAEP\",\"enc\":\"A256GCM\",\"typ\":\"JWT\",\"cat\":\"{Utils.SessionTokenCategory}\"}}";
+            var token = string.Join(".",
+                Utils.Base64UrlEncode(Encoding.UTF8.GetBytes(header)),
+                Utils.Base64UrlEncode(RandomNumberGenerator.GetBytes(384)),
+                Utils.Base64UrlEncode(RandomNumberGenerator.GetBytes(12)),
+                Utils.Base64UrlEncode(RandomNumberGenerator.GetBytes(64)),
+                Utils.Base64UrlEncode(RandomNumberGenerator.GetBytes(16)));
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, new VerifyTokenOptions(jwtKey: jwtKey))
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+            Assert.Equal("Invalid session token category.", ex.Message);
+        }
+
+        [Fact]
+        public async Task TestVerifyTokenRejectsCategoryBeforeFetchingJwks()
+        {
+            var (token, _) = Utils.GenerateTokenKeyPair(category: Utils.IdTokenCategory);
+            var vtOptions = new VerifyTokenOptions(secretKey: "sk_test_unused", apiUrl: "http://127.0.0.1:1");
+
+            var ex = await Assert.ThrowsAsync<TokenVerificationException>(
+                () => VerifyToken.VerifyTokenAsync(token, vtOptions)
+            );
+
+            Assert.Equal(TokenVerificationErrorReason.TOKEN_INVALID, ex.Reason);
+        }
+
         [Fact]
         public async Task TestVerifyTokenExpired()
         {
@@ -354,8 +477,7 @@ namespace JwksHelpers.Tests
                 NotBefore = jwtToken.ValidFrom,
                 Expires = jwtToken.ValidTo
             };
-            var newToken = tokenHandler.CreateToken(tokenDescriptor);
-            var newTokenString = tokenHandler.WriteToken(newToken);
+            var newTokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(newTokenString, vtOptions);
             Assert.Equal("org_123", result.FindFirst("org_id")?.Value);
@@ -406,8 +528,7 @@ namespace JwksHelpers.Tests
                 NotBefore = jwtToken.ValidFrom,
                 Expires = jwtToken.ValidTo
             };
-            var newToken = tokenHandler.CreateToken(tokenDescriptor);
-            var newTokenString = tokenHandler.WriteToken(newToken);
+            var newTokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(newTokenString, vtOptions);
             Assert.Null(result.FindFirst("org_id"));
@@ -447,8 +568,7 @@ namespace JwksHelpers.Tests
                 NotBefore = jwtToken.ValidFrom,
                 Expires = jwtToken.ValidTo
             };
-            var newToken = tokenHandler.CreateToken(tokenDescriptor);
-            var newTokenString = tokenHandler.WriteToken(newToken);
+            var newTokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(newTokenString, vtOptions);
             Assert.Null(result.FindFirst("org_id"));
@@ -495,8 +615,7 @@ namespace JwksHelpers.Tests
                 NotBefore = DateTime.UtcNow,
                 Expires = DateTime.UtcNow.AddMinutes(1)
             };
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-            var tokenString = tokenHandler.WriteToken(token);
+            var tokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(tokenString, vtOptions);
             // Debug output
@@ -548,8 +667,7 @@ namespace JwksHelpers.Tests
                 NotBefore = DateTime.UtcNow,
                 Expires = DateTime.UtcNow.AddMinutes(1)
             };
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-            var tokenString = tokenHandler.WriteToken(token);
+            var tokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(tokenString, vtOptions);
             // Debug output
@@ -617,8 +735,7 @@ namespace JwksHelpers.Tests
                 NotBefore = jwtToken.ValidFrom,
                 Expires = jwtToken.ValidTo
             };
-            var newToken = tokenHandler.CreateToken(tokenDescriptor);
-            var newTokenString = tokenHandler.WriteToken(newToken);
+            var newTokenString = Utils.WriteToken(tokenDescriptor);
             var vtOptions = new VerifyTokenOptions(jwtKey: jwtKey);
             var result = await VerifyToken.VerifyTokenAsync(newTokenString, vtOptions);
             var orgClaim = result.FindFirst("o");

@@ -20,6 +20,10 @@ namespace Clerk.BackendAPI.Helpers.Jwks;
 public static class VerifyToken
 {
     private static readonly Cache _jwkCache = new Cache();
+    internal const string SessionTokenCategory = "cl_B7d4PD111AAA";
+    private const string JwtTemplateCategory = "cl_B7d4PD222AAA";
+    private const string InvalidCategoryMessage = "Invalid session token category.";
+
     public static async Task<ClaimsPrincipal> VerifyTokenAsync(string token, VerifyTokenOptions options)
     {
         var tokenType = TokenTypeHelper.GetTokenType(token);
@@ -40,6 +44,8 @@ public static class VerifyToken
 
     private static async Task<ClaimsPrincipal> VerifySessionTokenAsync(string token, VerifyTokenOptions options)
     {
+        EnsureAllowedCategory(token, TokenVerificationErrorReason.TOKEN_INVALID, SessionTokenCategory, JwtTemplateCategory);
+
         using var rsa = options.JwtKey != null
             ? GetLocalJwtKey(options.JwtKey)
             : await GetRemoteJwtKeyAsync(token, options);
@@ -100,6 +106,26 @@ public static class VerifyToken
 
         claims = OrganizationClaimsProcessor.ProcessOrganizationClaims(claims);
         return claims;
+    }
+
+    internal static void EnsureAllowedCategory(string token, ErrorReason mismatchReason, params string[] allowedCategories)
+    {
+        JwtSecurityToken jwt;
+        try
+        {
+            jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
+        }
+        catch (Exception ex)
+        {
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, ex);
+        }
+
+        if (token.Count(c => c == '.') != 2 || jwt.InnerToken != null)
+            throw new TokenVerificationException(TokenVerificationErrorReason.TOKEN_INVALID, InvalidCategoryMessage);
+
+        if (!jwt.Header.TryGetValue("cat", out var category)
+            || !(category is string value && allowedCategories.Contains(value)))
+            throw new TokenVerificationException(mismatchReason, InvalidCategoryMessage);
     }
 
     /// <summary>
