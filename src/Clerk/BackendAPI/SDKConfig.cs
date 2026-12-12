@@ -40,12 +40,16 @@ namespace Clerk.BackendAPI
         /// <summary>
         /// Initializes a new instance of the SDKConfig struct with default values.
         /// </summary>
-        public SDKConfig(ISpeakeasyHttpClient? client = null)
+        public SDKConfig(ISpeakeasyHttpClient? client = null) : this(client, createDefaultClient: true)
         {
-            Client = client ?? new SpeakeasyHttpClient();
+        }
+
+        internal SDKConfig(ISpeakeasyHttpClient? client, bool createDefaultClient)
+        {
+            Client = client ?? (createDefaultClient ? new SpeakeasyHttpClient() : null!);
             ServerUrl = "";
             ServerIndex = 0;
-            UserAgent = "speakeasy-sdk/csharp 3.0.2 2.968.1 2026-05-12 Clerk.BackendAPI";
+            UserAgent = "speakeasy-sdk/csharp 3.0.3 2.973.1 2026-05-12 Clerk.BackendAPI";
             SecuritySource = null;
             Hooks = new SDKHooks();
             RetryConfig = null;

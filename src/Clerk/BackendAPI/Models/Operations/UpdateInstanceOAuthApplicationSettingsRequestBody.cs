@@ -58,6 +58,24 @@ namespace Clerk.BackendAPI.Models.Operations
         public bool? PkceRequired { get; set; } = null;
 
         /// <summary>
+        /// Seconds after a refresh during which the refresh token it replaced can be redeemed once more, for a client that never received the response. Only the token replaced by the most recent refresh is accepted; older refresh tokens are still treated as reuse. 0 makes refresh tokens strictly single use. Omit this field to leave the setting unchanged.
+        /// </summary>
+        [JsonProperty("refresh_token_rotation_grace_period")]
+        public long? RefreshTokenRotationGracePeriod { get; set; }
+
+        /// <summary>
+        /// Whether an OAuth grant ends once the Clerk Session the user approved it from has ended (sign-out, expiry, or revocation). Clerk then refuses the grant's refresh token with invalid_grant and revokes the grant, and refuses its access tokens at the userinfo, introspection, token exchange and access token verification endpoints. A JWT access token that a resource server verifies on its own stays valid until it expires. Grants issued before this was recorded, and grants not approved from a Session, are unaffected. Cannot be enabled for an application on the legacy OAuth 2.0 provider.
+        /// </summary>
+        [JsonProperty("revoke_oauth_grants_on_session_end")]
+        public bool? RevokeOauthGrantsOnSessionEnd { get; set; } = null;
+
+        /// <summary>
+        /// Whether a password change that signs the user out of other sessions also revokes the user's OAuth grants (authorization codes, refresh tokens, and opaque access tokens). JWT access tokens cannot be revoked and stay valid until they expire. Requires the new OAuth IdP; applications on the legacy OAuth 2.0 provider are not affected.
+        /// </summary>
+        [JsonProperty("revoke_oauth_grants_on_password_change")]
+        public bool? RevokeOauthGrantsOnPasswordChange { get; set; } = null;
+
+        /// <summary>
         /// Whether the instance advertises support for Client ID Metadata Documents in its OAuth authorization server metadata.
         /// </summary>
         [JsonProperty("client_id_metadata_documents_advertised")]

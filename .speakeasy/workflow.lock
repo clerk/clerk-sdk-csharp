@@ -1,9 +1,9 @@
-speakeasyVersion: 1.811.0
+speakeasyVersion: 1.814.3
 sources:
     clerk-backend-api-OAS:
         sourceNamespace: clerk-openapi
-        sourceRevisionDigest: sha256:a9caa0086fd8fe810ec0b26d788ff33670f5f8a9870f94f1d89d810da7a60001
-        sourceBlobDigest: sha256:98799cb5e2c8ed7cb318333a8356b3622ccd09b291eb99d4d6de3ec603eeddb7
+        sourceRevisionDigest: sha256:06c155be5ead1338f84e0386da6d51738a4eba5bf8740babe0425103e0adf76a
+        sourceBlobDigest: sha256:f17a82cc05c9728832df311a48b770603870b9a57df5eb59acbee0f33994467f
         tags:
             - latest
             - "2026-05-12"
@@ -11,10 +11,10 @@ targets:
     clerk-backend-api:
         source: clerk-backend-api-OAS
         sourceNamespace: clerk-openapi
-        sourceRevisionDigest: sha256:a9caa0086fd8fe810ec0b26d788ff33670f5f8a9870f94f1d89d810da7a60001
-        sourceBlobDigest: sha256:98799cb5e2c8ed7cb318333a8356b3622ccd09b291eb99d4d6de3ec603eeddb7
+        sourceRevisionDigest: sha256:06c155be5ead1338f84e0386da6d51738a4eba5bf8740babe0425103e0adf76a
+        sourceBlobDigest: sha256:f17a82cc05c9728832df311a48b770603870b9a57df5eb59acbee0f33994467f
         codeSamplesNamespace: clerk-backend-api-oas-csharp-code-samples
-        codeSamplesRevisionDigest: sha256:4046b8da3a56b3503b382ed619e5d9c2d4599442b708988bf1edfa9ef127868f
+        codeSamplesRevisionDigest: sha256:604db47409fc23a38be4836726879bf2b1357dad455855a3ee096d26f4f966e7
 workflow:
     workflowVersion: 1.0.0
     speakeasyVersion: latest

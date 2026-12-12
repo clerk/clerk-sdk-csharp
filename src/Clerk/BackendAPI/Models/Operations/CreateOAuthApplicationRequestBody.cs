@@ -18,10 +18,21 @@ namespace Clerk.BackendAPI.Models.Operations
     {
         /// <summary>
         /// The name of the new OAuth application.<br/>
+        /// Required, unless `client_id_metadata_document_url` is set: the name then defaults to the metadata<br/>
+        /// document's `client_name`, or to the URL's host.<br/>
         /// Max length: 256.
         /// </summary>
         [JsonProperty("name")]
-        public string Name { get; set; } = default!;
+        public string? Name { get; set; }
+
+        /// <summary>
+        /// The HTTPS URL of a Client ID Metadata Document (CIMD), at most 512 bytes, with a path and without<br/>
+        /// credentials or a fragment. Pre-registers the client the document describes, using the URL as its<br/>
+        /// `client_id`. Only `name` and `scopes` change the client. Other fields are rejected when they ask<br/>
+        /// for something a CIMD client can't have, such as redirect URIs or `consent_screen_enabled: false`.
+        /// </summary>
+        [JsonProperty("client_id_metadata_document_url")]
+        public string? ClientIdMetadataDocumentUrl { get; set; }
 
         /// <summary>
         /// An array of redirect URIs of the new OAuth application.
