@@ -211,6 +211,12 @@ namespace Clerk.BackendAPI.Models.Components
         public bool? BypassClientTrust { get; set; } = false;
 
         /// <summary>
+        /// When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. It is the account you give App Store and Google Play reviewers.
+        /// </summary>
+        [JsonProperty("app_review_account")]
+        public bool? AppReviewAccount { get; set; } = false;
+
+        /// <summary>
         /// All loaded directory links. Omitted when links were not loaded; an empty array means the user has no directory links.
         /// </summary>
         [JsonProperty("directories")]

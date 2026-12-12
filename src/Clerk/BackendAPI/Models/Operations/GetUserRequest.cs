@@ -18,5 +18,12 @@ namespace Clerk.BackendAPI.Models.Operations
         /// </summary>
         [SpeakeasyMetadata("pathParam:style=simple,explode=false,name=user_id")]
         public string UserId { get; set; } = default!;
+
+        /// <summary>
+        /// When `true`, the user includes `directories`, their Directory Sync links and the groups they<br/>
+        /// belong to in each directory.
+        /// </summary>
+        [SpeakeasyMetadata("queryParam:style=form,explode=true,name=include_directory_data")]
+        public bool? IncludeDirectoryData { get; set; }
     }
 }
