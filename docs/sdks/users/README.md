@@ -290,9 +290,10 @@ var res = await sdk.Users.GetAsync(userId: "usr_1");
 
 ### Parameters
 
-| Parameter                      | Type                           | Required                       | Description                    | Example                        |
-| ------------------------------ | ------------------------------ | ------------------------------ | ------------------------------ | ------------------------------ |
-| `UserId`                       | *string*                       | :heavy_check_mark:             | The ID of the user to retrieve | usr_1                          |
+| Parameter                                                                                                                 | Type                                                                                                                      | Required                                                                                                                  | Description                                                                                                               | Example                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `UserId`                                                                                                                  | *string*                                                                                                                  | :heavy_check_mark:                                                                                                        | The ID of the user to retrieve                                                                                            | usr_1                                                                                                                     |
+| `IncludeDirectoryData`                                                                                                    | *bool*                                                                                                                    | :heavy_minus_sign:                                                                                                        | When `true`, the user includes `directories`, their Directory Sync links and the groups they<br/>belong to in each directory. |                                                                                                                           |
 
 ### Response
 
@@ -302,7 +303,7 @@ var res = await sdk.Users.GetAsync(userId: "usr_1");
 
 | Error Type                                 | Status Code                                | Content Type                               |
 | ------------------------------------------ | ------------------------------------------ | ------------------------------------------ |
-| Clerk.BackendAPI.Models.Errors.ClerkErrors | 400, 401, 404                              | application/json                           |
+| Clerk.BackendAPI.Models.Errors.ClerkErrors | 400, 401, 404, 422                         | application/json                           |
 | Clerk.BackendAPI.Models.Errors.SDKError    | 4XX, 5XX                                   | \*/\*                                      |
 
 ## Update
@@ -1638,6 +1639,8 @@ var res = await sdk.Users.DeleteExternalAccountAsync(
 ## SetPasswordCompromised
 
 Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.
+When the password was not already compromised, or when `revoke_all_sessions` is `true`, it also marks all of the user's devices as untrusted. On instances with Device Trust enabled, the next password sign-in on any of those devices can require a Device Trust challenge.
+Calling it again on a password that is already compromised, without `revoke_all_sessions`, changes nothing.
 
 ### Example Usage
 

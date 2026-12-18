@@ -33,28 +33,7 @@ namespace Clerk.BackendAPI
         /// The OAuth applications are ordered by descending creation date.<br/>
         /// Most recent OAuth applications will be returned first.
         /// </remarks>
-        /// <param name="limit">
-        /// Applies a limit to the number of results returned.<br/>
-        /// Can be used for paginating the results together with `offset`.
-        /// </param>
-        /// <param name="offset">
-        /// Skip the first `offset` results when paginating.<br/>
-        /// Needs to be an integer greater or equal to zero.<br/>
-        /// To be used in conjunction with `limit`.
-        /// </param>
-        /// <param name="orderBy">
-        /// Allows to return OAuth applications in a particular order.<br/>
-        /// At the moment, you can order the returned OAuth applications by their `created_at` and `name`.<br/>
-        /// In order to specify the direction, you can use the `+/-` symbols prepended in the property to order by.<br/>
-        /// For example, if you want OAuth applications to be returned in descending order according to their `created_at` property, you can use `-created_at`.<br/>
-        /// If you don't use `+` or `-`, then `+` is implied. We only support one `order_by` parameter, and if multiple `order_by` parameters are provided, we will only keep the first one. For example,<br/>
-        /// if you pass `order_by=name&amp;order_by=created_at`, we will consider only the first `order_by` parameter, which is `name`. The `created_at` parameter will be ignored in this case.
-        /// </param>
-        /// <param name="nameQuery">
-        /// Returns OAuth applications with names that match the given query, via case-insensitive partial match.<br/>
-        /// Also returns the OAuth application whose `client_id` is exactly the given query, which is useful for<br/>
-        /// resolving a `client_id` to the OAuth application `id` required by the read, update and delete endpoints.
-        /// </param>
+        /// <param name="request">A <see cref="ListOAuthApplicationsRequest"/> parameter.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
         /// <returns>An awaitable task that returns a <see cref="ListOAuthApplicationsResponse"/> response envelope when completed.</returns>
         /// <exception cref="HttpRequestException">The HTTP request failed due to network issues.</exception>
@@ -62,10 +41,7 @@ namespace Clerk.BackendAPI
         /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 403 or 422 response.</exception>
         /// <exception cref="SDKError">Default API Exception. Thrown when the API returns a 4XX or 5XX response.</exception>
         public  Task<ListOAuthApplicationsResponse> ListAsync(
-            long? limit = 10,
-            long? offset = 0,
-            string? orderBy = "+created_at",
-            string? nameQuery = null,
+            ListOAuthApplicationsRequest? request = null,
             RetryConfig? retryConfig = null
         );
 
@@ -75,7 +51,17 @@ namespace Clerk.BackendAPI
         /// <remarks>
         /// Creates a new OAuth application with the given name and callback URL for an instance.<br/>
         /// The callback URL must be a valid URL.<br/>
-        /// All URL schemes are allowed such as `http://`, `https://`, `myapp://`, etc...
+        /// All URL schemes are allowed such as `http://`, `https://`, `myapp://`, etc...<br/>
+        /// <br/>
+        /// To pre-register a client identified by a Client ID Metadata Document (CIMD), set<br/>
+        /// `client_id_metadata_document_url` instead. This requires the new OAuth provider. Only `name` and `scopes` may<br/>
+        /// change it: the metadata document defines the redirect URIs, and Clerk makes the client public with the consent<br/>
+        /// screen and PKCE, without device authorization or token exchange. A request that asks for anything else, such as<br/>
+        /// redirect URIs or `consent_screen_enabled: false`, is rejected. When the instance<br/>
+        /// already has an implicitly provisioned client for the URL, that client becomes pre-registered and keeps its<br/>
+        /// stored metadata, and its existing scopes unless `scopes` is non-empty. For a new client, the metadata document is fetched before the response is returned. If the<br/>
+        /// fetch fails, the client is still registered and `client_id_metadata_document_details.metadata_status` is<br/>
+        /// `error`. CIMD clients are public and never have a client secret.
         /// </remarks>
         /// <param name="request">A <see cref="CreateOAuthApplicationRequestBody"/> parameter.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -109,7 +95,12 @@ namespace Clerk.BackendAPI
         /// Update an OAuth application.
         /// </summary>
         /// <remarks>
-        /// Updates an existing OAuth application.
+        /// Updates an existing OAuth application.<br/>
+        /// <br/>
+        /// For a client identified by a Client ID Metadata Document (`client_id_metadata_document` is true), only<br/>
+        /// `name` and `scopes` can be updated. Its metadata document and Clerk define the other values, and a request<br/>
+        /// that would change one of them is rejected. An empty `scopes`<br/>
+        /// value resets the client to the instance's default scopes.
         /// </remarks>
         /// <param name="oauthApplicationId">The ID of the OAuth application to update.</param>
         /// <param name="requestBody">A <see cref="UpdateOAuthApplicationRequestBody"/> parameter.</param>
@@ -131,7 +122,11 @@ namespace Clerk.BackendAPI
         /// </summary>
         /// <remarks>
         /// Deletes the given OAuth application.<br/>
-        /// This is not reversible.
+        /// This is not reversible.<br/>
+        /// <br/>
+        /// Deleting a client identified by a Client ID Metadata Document removes it from the instance's pre-registered<br/>
+        /// clients and revokes its tokens. Unless the instance only allows pre-registered clients, the client's next<br/>
+        /// OAuth flow provisions it again as an implicitly allowed client.
         /// </remarks>
         /// <param name="oauthApplicationId">The ID of the OAuth application to delete.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -153,7 +148,9 @@ namespace Clerk.BackendAPI
         /// Set or replace an OAuth application's logo by uploading an image file.<br/>
         /// This endpoint uses the `multipart/form-data` request content type and accepts a file of image type.<br/>
         /// The file size cannot exceed 10MB.<br/>
-        /// Only the following file content types are supported: `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
+        /// Only the following file content types are supported: `image/jpeg`, `image/png`, `image/gif`, `image/webp`.<br/>
+        /// Clients identified by a Client ID Metadata Document don't support custom logos. Their `client_image_url` is<br/>
+        /// the logo Clerk imports from the metadata document's `logo_uri`.
         /// </remarks>
         /// <param name="oauthApplicationId">The ID of the OAuth application for which to upload a logo.</param>
         /// <param name="requestBody">A <see cref="UploadOAuthApplicationLogoRequestBody"/> parameter.</param>
@@ -162,7 +159,7 @@ namespace Clerk.BackendAPI
         /// <exception cref="ArgumentNullException">The required parameter <paramref name="oauthApplicationId"/> is null.</exception>
         /// <exception cref="HttpRequestException">The HTTP request failed due to network issues.</exception>
         /// <exception cref="ResponseValidationException">The response body could not be deserialized.</exception>
-        /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 403, 404 or 413 response.</exception>
+        /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 403, 404, 413 or 422 response.</exception>
         /// <exception cref="SDKError">Default API Exception. Thrown when the API returns a 4XX or 5XX response.</exception>
         public  Task<UploadOAuthApplicationLogoResponse> UploadLogoAsync(
             string oauthApplicationId,
@@ -175,7 +172,8 @@ namespace Clerk.BackendAPI
         /// </summary>
         /// <remarks>
         /// Rotates the OAuth application's client secret.<br/>
-        /// When the client secret is rotated, make sure to update it in authorized OAuth clients.
+        /// When the client secret is rotated, make sure to update it in authorized OAuth clients.<br/>
+        /// Clients identified by a Client ID Metadata Document are public and have no client secret to rotate.
         /// </remarks>
         /// <param name="oauthApplicationId">The ID of the OAuth application for which to rotate the client secret.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -183,7 +181,7 @@ namespace Clerk.BackendAPI
         /// <exception cref="ArgumentNullException">The required parameter <paramref name="oauthApplicationId"/> is null.</exception>
         /// <exception cref="HttpRequestException">The HTTP request failed due to network issues.</exception>
         /// <exception cref="ResponseValidationException">The response body could not be deserialized.</exception>
-        /// <exception cref="ClerkErrors">Authorization invalid. Thrown when the API returns a 403 or 404 response.</exception>
+        /// <exception cref="ClerkErrors">Authorization invalid. Thrown when the API returns a 403, 404 or 422 response.</exception>
         /// <exception cref="SDKError">Default API Exception. Thrown when the API returns a 4XX or 5XX response.</exception>
         public  Task<RotateOAuthApplicationSecretResponse> RotateSecretAsync(
             string oauthApplicationId,
@@ -236,28 +234,7 @@ namespace Clerk.BackendAPI
         /// The OAuth applications are ordered by descending creation date.<br/>
         /// Most recent OAuth applications will be returned first.
         /// </remarks>
-        /// <param name="limit">
-        /// Applies a limit to the number of results returned.<br/>
-        /// Can be used for paginating the results together with `offset`.
-        /// </param>
-        /// <param name="offset">
-        /// Skip the first `offset` results when paginating.<br/>
-        /// Needs to be an integer greater or equal to zero.<br/>
-        /// To be used in conjunction with `limit`.
-        /// </param>
-        /// <param name="orderBy">
-        /// Allows to return OAuth applications in a particular order.<br/>
-        /// At the moment, you can order the returned OAuth applications by their `created_at` and `name`.<br/>
-        /// In order to specify the direction, you can use the `+/-` symbols prepended in the property to order by.<br/>
-        /// For example, if you want OAuth applications to be returned in descending order according to their `created_at` property, you can use `-created_at`.<br/>
-        /// If you don't use `+` or `-`, then `+` is implied. We only support one `order_by` parameter, and if multiple `order_by` parameters are provided, we will only keep the first one. For example,<br/>
-        /// if you pass `order_by=name&amp;order_by=created_at`, we will consider only the first `order_by` parameter, which is `name`. The `created_at` parameter will be ignored in this case.
-        /// </param>
-        /// <param name="nameQuery">
-        /// Returns OAuth applications with names that match the given query, via case-insensitive partial match.<br/>
-        /// Also returns the OAuth application whose `client_id` is exactly the given query, which is useful for<br/>
-        /// resolving a `client_id` to the OAuth application `id` required by the read, update and delete endpoints.
-        /// </param>
+        /// <param name="request">A <see cref="ListOAuthApplicationsRequest"/> parameter.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
         /// <returns>An awaitable task that returns a <see cref="ListOAuthApplicationsResponse"/> response envelope when completed.</returns>
         /// <exception cref="HttpRequestException">The HTTP request failed due to network issues.</exception>
@@ -265,21 +242,10 @@ namespace Clerk.BackendAPI
         /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 403 or 422 response.</exception>
         /// <exception cref="SDKError">Default API Exception. Thrown when the API returns a 4XX or 5XX response.</exception>
         public async  Task<ListOAuthApplicationsResponse> ListAsync(
-            long? limit = 10,
-            long? offset = 0,
-            string? orderBy = "+created_at",
-            string? nameQuery = null,
+            ListOAuthApplicationsRequest? request = null,
             RetryConfig? retryConfig = null
         )
         {
-            var request = new ListOAuthApplicationsRequest()
-            {
-                Limit = limit,
-                Offset = offset,
-                OrderBy = orderBy,
-                NameQuery = nameQuery,
-            };
-
             string baseUrl = this.SDKConfiguration.GetTemplatedServerUrl();
             var urlString = URLBuilder.Build(baseUrl, "/oauth_applications", request, null);
 
@@ -433,7 +399,17 @@ namespace Clerk.BackendAPI
         /// <remarks>
         /// Creates a new OAuth application with the given name and callback URL for an instance.<br/>
         /// The callback URL must be a valid URL.<br/>
-        /// All URL schemes are allowed such as `http://`, `https://`, `myapp://`, etc...
+        /// All URL schemes are allowed such as `http://`, `https://`, `myapp://`, etc...<br/>
+        /// <br/>
+        /// To pre-register a client identified by a Client ID Metadata Document (CIMD), set<br/>
+        /// `client_id_metadata_document_url` instead. This requires the new OAuth provider. Only `name` and `scopes` may<br/>
+        /// change it: the metadata document defines the redirect URIs, and Clerk makes the client public with the consent<br/>
+        /// screen and PKCE, without device authorization or token exchange. A request that asks for anything else, such as<br/>
+        /// redirect URIs or `consent_screen_enabled: false`, is rejected. When the instance<br/>
+        /// already has an implicitly provisioned client for the URL, that client becomes pre-registered and keeps its<br/>
+        /// stored metadata, and its existing scopes unless `scopes` is non-empty. For a new client, the metadata document is fetched before the response is returned. If the<br/>
+        /// fetch fails, the client is still registered and `client_id_metadata_document_details.metadata_status` is<br/>
+        /// `error`. CIMD clients are public and never have a client secret.
         /// </remarks>
         /// <param name="request">A <see cref="CreateOAuthApplicationRequestBody"/> parameter.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -777,7 +753,12 @@ namespace Clerk.BackendAPI
         /// Update an OAuth application.
         /// </summary>
         /// <remarks>
-        /// Updates an existing OAuth application.
+        /// Updates an existing OAuth application.<br/>
+        /// <br/>
+        /// For a client identified by a Client ID Metadata Document (`client_id_metadata_document` is true), only<br/>
+        /// `name` and `scopes` can be updated. Its metadata document and Clerk define the other values, and a request<br/>
+        /// that would change one of them is rejected. An empty `scopes`<br/>
+        /// value resets the client to the instance's default scopes.
         /// </remarks>
         /// <param name="oauthApplicationId">The ID of the OAuth application to update.</param>
         /// <param name="requestBody">A <see cref="UpdateOAuthApplicationRequestBody"/> parameter.</param>
@@ -961,7 +942,11 @@ namespace Clerk.BackendAPI
         /// </summary>
         /// <remarks>
         /// Deletes the given OAuth application.<br/>
-        /// This is not reversible.
+        /// This is not reversible.<br/>
+        /// <br/>
+        /// Deleting a client identified by a Client ID Metadata Document removes it from the instance's pre-registered<br/>
+        /// clients and revokes its tokens. Unless the instance only allows pre-registered clients, the client's next<br/>
+        /// OAuth flow provisions it again as an implicitly allowed client.
         /// </remarks>
         /// <param name="oauthApplicationId">The ID of the OAuth application to delete.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -1137,7 +1122,9 @@ namespace Clerk.BackendAPI
         /// Set or replace an OAuth application's logo by uploading an image file.<br/>
         /// This endpoint uses the `multipart/form-data` request content type and accepts a file of image type.<br/>
         /// The file size cannot exceed 10MB.<br/>
-        /// Only the following file content types are supported: `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
+        /// Only the following file content types are supported: `image/jpeg`, `image/png`, `image/gif`, `image/webp`.<br/>
+        /// Clients identified by a Client ID Metadata Document don't support custom logos. Their `client_image_url` is<br/>
+        /// the logo Clerk imports from the metadata document's `logo_uri`.
         /// </remarks>
         /// <param name="oauthApplicationId">The ID of the OAuth application for which to upload a logo.</param>
         /// <param name="requestBody">A <see cref="UploadOAuthApplicationLogoRequestBody"/> parameter.</param>
@@ -1146,7 +1133,7 @@ namespace Clerk.BackendAPI
         /// <exception cref="ArgumentNullException">The required parameter <paramref name="oauthApplicationId"/> is null.</exception>
         /// <exception cref="HttpRequestException">The HTTP request failed due to network issues.</exception>
         /// <exception cref="ResponseValidationException">The response body could not be deserialized.</exception>
-        /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 403, 404 or 413 response.</exception>
+        /// <exception cref="ClerkErrors">Request was not successful. Thrown when the API returns a 400, 403, 404, 413 or 422 response.</exception>
         /// <exception cref="SDKError">Default API Exception. Thrown when the API returns a 4XX or 5XX response.</exception>
         public async  Task<UploadOAuthApplicationLogoResponse> UploadLogoAsync(
             string oauthApplicationId,
@@ -1282,7 +1269,7 @@ namespace Clerk.BackendAPI
 
                 throw new Models.Errors.SDKError("Unknown content type received", httpRequest, httpResponse, await httpResponse.Content.ReadAsStringAsync());
             }
-            else if(new List<int>{400, 403, 404, 413}.Contains(responseStatusCode))
+            else if(new List<int>{400, 403, 404, 413, 422}.Contains(responseStatusCode))
             {
                 if(Utilities.IsContentTypeMatch("application/json", contentType))
                 {
@@ -1320,7 +1307,8 @@ namespace Clerk.BackendAPI
         /// </summary>
         /// <remarks>
         /// Rotates the OAuth application's client secret.<br/>
-        /// When the client secret is rotated, make sure to update it in authorized OAuth clients.
+        /// When the client secret is rotated, make sure to update it in authorized OAuth clients.<br/>
+        /// Clients identified by a Client ID Metadata Document are public and have no client secret to rotate.
         /// </remarks>
         /// <param name="oauthApplicationId">The ID of the OAuth application for which to rotate the client secret.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -1328,7 +1316,7 @@ namespace Clerk.BackendAPI
         /// <exception cref="ArgumentNullException">The required parameter <paramref name="oauthApplicationId"/> is null.</exception>
         /// <exception cref="HttpRequestException">The HTTP request failed due to network issues.</exception>
         /// <exception cref="ResponseValidationException">The response body could not be deserialized.</exception>
-        /// <exception cref="ClerkErrors">Authorization invalid. Thrown when the API returns a 403 or 404 response.</exception>
+        /// <exception cref="ClerkErrors">Authorization invalid. Thrown when the API returns a 403, 404 or 422 response.</exception>
         /// <exception cref="SDKError">Default API Exception. Thrown when the API returns a 4XX or 5XX response.</exception>
         public async  Task<RotateOAuthApplicationSecretResponse> RotateSecretAsync(
             string oauthApplicationId,
@@ -1456,7 +1444,7 @@ namespace Clerk.BackendAPI
 
                 throw new Models.Errors.SDKError("Unknown content type received", httpRequest, httpResponse, await httpResponse.Content.ReadAsStringAsync());
             }
-            else if(new List<int>{403, 404}.Contains(responseStatusCode))
+            else if(new List<int>{403, 404, 422}.Contains(responseStatusCode))
             {
                 if(Utilities.IsContentTypeMatch("application/json", contentType))
                 {
