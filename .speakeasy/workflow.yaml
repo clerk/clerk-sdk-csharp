@@ -15,7 +15,8 @@ targets:
         source: clerk-backend-api-OAS
         publish:
             nuget:
-                apiKey: $nuget_api_key
+                username: $nuget_username
+                useTrustedPublishing: true
         codeSamples:
             registry:
                 location: registry.speakeasyapi.dev/clerk/clerk/clerk-backend-api-oas-csharp-code-samples
