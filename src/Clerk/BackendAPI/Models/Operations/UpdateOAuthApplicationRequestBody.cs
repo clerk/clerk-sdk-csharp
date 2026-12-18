@@ -37,7 +37,7 @@ namespace Clerk.BackendAPI.Models.Operations
         public string? CallbackUrl { get; set; } = null;
 
         /// <summary>
-        /// Replace the application's complete built-in and custom scope ceiling. Provide scope keys as a space-delimited string. Custom keys must exist in the instance OAuth scope catalog. Required built-in scopes, such as `offline_access`, must be included in the replacement set, otherwise the request is rejected. Omit this field to leave all scope assignments unchanged.
+        /// Replace the application's complete built-in and custom scope ceiling. Provide scope keys as a space-delimited string. Custom keys must exist in the instance OAuth scope catalog. For applications on the new OAuth provider, Clerk adds required built-in scopes, such as `offline_access`, when they are missing. Omit this field to leave all scope assignments unchanged.
         /// </summary>
         [JsonProperty("scopes")]
         public string? Scopes { get; set; } = null;

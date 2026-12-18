@@ -319,3 +319,13 @@ Based on:
 - [csharp v3.0.2] .
 ### Releases
 - [NuGet v3.0.2] https://www.nuget.org/packages/Clerk.BackendAPI/3.0.2 - .
+
+## 2026-12-18 18:37:08
+### Changes
+Based on:
+- OpenAPI Doc  
+- Speakeasy CLI 1.814.6 (2.973.6) https://github.com/speakeasy-api/speakeasy
+### Generated
+- [csharp v3.1.0] .
+### Releases
+- [NuGet v3.1.0] https://www.nuget.org/packages/Clerk.BackendAPI/3.1.0 - .

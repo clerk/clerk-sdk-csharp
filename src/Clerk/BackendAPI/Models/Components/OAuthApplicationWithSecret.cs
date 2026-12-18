@@ -35,11 +35,23 @@ namespace Clerk.BackendAPI.Models.Components
         [JsonProperty("client_uri", NullValueHandling = NullValueHandling.Include)]
         public string? ClientUri { get; set; }
 
+        /// <summary>
+        /// The URL of the application's logo. For a client identified by a Client ID Metadata Document, this is the copy of the document's `logo_uri` that Clerk imports and hosts. Clerk starts the import when the client is registered or first starts an OAuth flow, and this is null until the import finishes.
+        /// </summary>
         [JsonProperty("client_image_url", NullValueHandling = NullValueHandling.Include)]
         public string? ClientImageUrl { get; set; }
 
         [JsonProperty("dynamically_registered")]
         public bool DynamicallyRegistered { get; set; } = default!;
+
+        /// <summary>
+        /// True when `client_id` is the HTTPS URL of the client's Client ID Metadata Document (CIMD) rather than an identifier Clerk generated. The metadata document defines the client's redirect URIs. Clerk always makes these clients public, with PKCE and the consent screen required.
+        /// </summary>
+        [JsonProperty("client_id_metadata_document")]
+        public bool ClientIdMetadataDocument { get; set; } = default!;
+
+        [JsonProperty("client_id_metadata_document_details", NullValueHandling = NullValueHandling.Include)]
+        public OAuthApplicationWithSecretClientIdMetadataDocumentDetails? ClientIdMetadataDocumentDetails { get; set; }
 
         [JsonProperty("consent_screen_enabled")]
         public bool ConsentScreenEnabled { get; set; } = default!;

@@ -42,9 +42,18 @@ namespace Clerk.BackendAPI.Models.Operations
         /// <summary>
         /// Returns OAuth applications with names that match the given query, via case-insensitive partial match.<br/>
         /// Also returns the OAuth application whose `client_id` is exactly the given query, which is useful for<br/>
-        /// resolving a `client_id` to the OAuth application `id` required by the read, update and delete endpoints.
+        /// resolving a `client_id` to the OAuth application `id` required by the read, update and delete endpoints.<br/>
+        /// To look up a client by its Client ID Metadata Document URL, also set `client_id_metadata_document=true`.
         /// </summary>
         [SpeakeasyMetadata("queryParam:style=form,explode=true,name=name_query")]
         public string? NameQuery { get; set; }
+
+        /// <summary>
+        /// Set to `true` to list only the clients identified by a Client ID Metadata Document (CIMD), both<br/>
+        /// pre-registered and implicitly provisioned. When omitted or `false`, only regular OAuth applications are<br/>
+        /// returned.
+        /// </summary>
+        [SpeakeasyMetadata("queryParam:style=form,explode=true,name=client_id_metadata_document")]
+        public bool? ClientIdMetadataDocument { get; set; } = false;
     }
 }
