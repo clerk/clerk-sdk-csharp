@@ -42,7 +42,7 @@ namespace Clerk.BackendAPI.Models.Components
         public long? RemainingCountExact { get; set; }
 
         /// <summary>
-        /// A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it.
+        /// A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it or before it.
         /// </summary>
         [JsonProperty("remaining_count_at_least")]
         public long? RemainingCountAtLeast { get; set; }

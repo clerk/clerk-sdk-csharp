@@ -49,7 +49,7 @@ namespace Clerk.BackendAPI
             Client = client ?? (createDefaultClient ? new SpeakeasyHttpClient() : null!);
             ServerUrl = "";
             ServerIndex = 0;
-            UserAgent = "speakeasy-sdk/csharp 3.1.0 2.973.6 2026-05-12 Clerk.BackendAPI";
+            UserAgent = "speakeasy-sdk/csharp 3.1.1 2.973.8 2026-05-12 Clerk.BackendAPI";
             SecuritySource = null;
             Hooks = new SDKHooks();
             RetryConfig = null;
