@@ -9,6 +9,7 @@
 #nullable enable
 namespace Clerk.BackendAPI.Models.Operations
 {
+    using Clerk.BackendAPI.Models.Operations;
     using Clerk.BackendAPI.Utils;
     using Newtonsoft.Json;
     using System.Collections.Generic;
@@ -53,5 +54,14 @@ namespace Clerk.BackendAPI.Models.Operations
         /// </summary>
         [JsonProperty("group_role_mapping_enabled")]
         public bool? GroupRoleMappingEnabled { get; set; }
+
+        /// <summary>
+        /// Custom attributes to map from the IdP to the user's profile via SCIM provisioning.<br/>
+        /// Replaces the current list. A directory that has an enterprise connection shares the<br/>
+        /// list with it, so the connection's custom attributes change too. Requires the custom<br/>
+        /// attributes feature to be enabled for the instance.
+        /// </summary>
+        [JsonProperty("custom_attributes")]
+        public List<UpdateSCIMDirectoryCustomAttributes>? CustomAttributes { get; set; }
     }
 }
