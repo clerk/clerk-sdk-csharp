@@ -22,12 +22,12 @@ namespace Clerk.BackendAPI.Utils
         /// <summary>
         /// The version of the SDK.
         /// </summary>
-        public const string SdkVersion = "3.1.0";
+        public const string SdkVersion = "3.1.1";
 
         /// <summary>
         /// The version of the SDK generator used to create this SDK.
         /// </summary>
-        public const string SdkGenVersion = "2.973.6";
+        public const string SdkGenVersion = "2.973.9";
 
         /// <summary>
         /// The version of the OpenAPI document used to generate this SDK.

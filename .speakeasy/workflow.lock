@@ -1,9 +1,9 @@
-speakeasyVersion: 1.814.6
+speakeasyVersion: 1.814.8
 sources:
     clerk-backend-api-OAS:
         sourceNamespace: clerk-openapi
-        sourceRevisionDigest: sha256:06c155be5ead1338f84e0386da6d51738a4eba5bf8740babe0425103e0adf76a
-        sourceBlobDigest: sha256:f17a82cc05c9728832df311a48b770603870b9a57df5eb59acbee0f33994467f
+        sourceRevisionDigest: sha256:199a669e2f30ccbbc823cd32be518c190f4a5a0235d147034da0ad39165dd757
+        sourceBlobDigest: sha256:b2621b2c8f7cd84c667ee242b0e7851c5b766d7becfb89904272932029097a17
         tags:
             - latest
             - "2026-05-12"
@@ -11,10 +11,10 @@ targets:
     clerk-backend-api:
         source: clerk-backend-api-OAS
         sourceNamespace: clerk-openapi
-        sourceRevisionDigest: sha256:06c155be5ead1338f84e0386da6d51738a4eba5bf8740babe0425103e0adf76a
-        sourceBlobDigest: sha256:f17a82cc05c9728832df311a48b770603870b9a57df5eb59acbee0f33994467f
+        sourceRevisionDigest: sha256:199a669e2f30ccbbc823cd32be518c190f4a5a0235d147034da0ad39165dd757
+        sourceBlobDigest: sha256:b2621b2c8f7cd84c667ee242b0e7851c5b766d7becfb89904272932029097a17
         codeSamplesNamespace: clerk-backend-api-oas-csharp-code-samples
-        codeSamplesRevisionDigest: sha256:604db47409fc23a38be4836726879bf2b1357dad455855a3ee096d26f4f966e7
+        codeSamplesRevisionDigest: sha256:8df3f478b5d2237f1c1df4ad23643a8f5482db1f2b8b5f61341ea614f72ec373
 workflow:
     workflowVersion: 1.0.0
     speakeasyVersion: latest
@@ -33,7 +33,8 @@ workflow:
             source: clerk-backend-api-OAS
             publish:
                 nuget:
-                    apiKey: $nuget_api_key
+                    username: $nuget_username
+                    useTrustedPublishing: true
             codeSamples:
                 registry:
                     location: registry.speakeasyapi.dev/clerk/clerk/clerk-backend-api-oas-csharp-code-samples
