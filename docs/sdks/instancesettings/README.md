@@ -274,7 +274,7 @@ var res = await sdk.InstanceSettings.UpdateOAuthApplicationSettingsAsync(req);
 
 | Error Type                                 | Status Code                                | Content Type                               |
 | ------------------------------------------ | ------------------------------------------ | ------------------------------------------ |
-| Clerk.BackendAPI.Models.Errors.ClerkErrors | 422                                        | application/json                           |
+| Clerk.BackendAPI.Models.Errors.ClerkErrors | 403, 422                                   | application/json                           |
 | Clerk.BackendAPI.Models.Errors.SDKError    | 4XX, 5XX                                   | \*/\*                                      |
 
 ## ChangeDomain

@@ -17,10 +17,10 @@ namespace Clerk.BackendAPI.Models.Operations
     public class CreateDirectoryRequestBody
     {
         /// <summary>
-        /// The ID of the enterprise connection to associate with this directory.
+        /// The ID of the enterprise connection to associate with this directory. Required, except on instances that allow a directory without a connection.
         /// </summary>
         [JsonProperty("enterprise_connection_id")]
-        public string EnterpriseConnectionId { get; set; } = default!;
+        public string? EnterpriseConnectionId { get; set; }
 
         /// <summary>
         /// A human-friendly name for the directory.

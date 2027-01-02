@@ -102,7 +102,13 @@ namespace Clerk.BackendAPI
         /// Sends a one-time code to the given phone number so that a backend can<br/>
         /// verify the user controls it (for example, in a custom, backend-driven<br/>
         /// sign-in flow). The code is tracked on its own verification; confirm it<br/>
-        /// with attempt_verification.
+        /// with attempt_verification.<br/>
+        /// <br/>
+        /// Because this endpoint is called from your backend rather than directly<br/>
+        /// from the end user's device, Clerk has less client context for automated<br/>
+        /// fraud and abuse prevention than when using the Frontend API. Apply your<br/>
+        /// own rate limiting or abuse controls before calling this endpoint, or use<br/>
+        /// the Frontend API when possible.
         /// </remarks>
         /// <param name="phoneNumberId">The ID of the phone number to send the verification code to.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -903,7 +909,13 @@ namespace Clerk.BackendAPI
         /// Sends a one-time code to the given phone number so that a backend can<br/>
         /// verify the user controls it (for example, in a custom, backend-driven<br/>
         /// sign-in flow). The code is tracked on its own verification; confirm it<br/>
-        /// with attempt_verification.
+        /// with attempt_verification.<br/>
+        /// <br/>
+        /// Because this endpoint is called from your backend rather than directly<br/>
+        /// from the end user's device, Clerk has less client context for automated<br/>
+        /// fraud and abuse prevention than when using the Frontend API. Apply your<br/>
+        /// own rate limiting or abuse controls before calling this endpoint, or use<br/>
+        /// the Frontend API when possible.
         /// </remarks>
         /// <param name="phoneNumberId">The ID of the phone number to send the verification code to.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>

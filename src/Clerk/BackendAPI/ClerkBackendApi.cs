@@ -119,6 +119,8 @@ namespace Clerk.BackendAPI
 
         public IDirectories Directories { get; }
 
+        public ISigningKeys SigningKeys { get; }
+
         public IAdminPortalLinkTokens AdminPortalLinkTokens { get; }
 
         /// <summary>
@@ -317,6 +319,10 @@ namespace Clerk.BackendAPI
         /// </summary>
         public IDirectories Directories { get; private set; }
         /// <summary>
+        /// The SigningKeys sub-SDK.
+        /// </summary>
+        public ISigningKeys SigningKeys { get; private set; }
+        /// <summary>
         /// The AdminPortalLinkTokens sub-SDK.
         /// </summary>
         public IAdminPortalLinkTokens AdminPortalLinkTokens { get; private set; }
@@ -425,6 +431,8 @@ namespace Clerk.BackendAPI
             ScimDirectories = new ScimDirectories(SDKConfiguration);
 
             Directories = new Directories(SDKConfiguration);
+
+            SigningKeys = new SigningKeys(SDKConfiguration);
 
             AdminPortalLinkTokens = new AdminPortalLinkTokens(SDKConfiguration);
 
@@ -575,6 +583,8 @@ namespace Clerk.BackendAPI
             ScimDirectories = new ScimDirectories(SDKConfiguration);
 
             Directories = new Directories(SDKConfiguration);
+
+            SigningKeys = new SigningKeys(SDKConfiguration);
 
             AdminPortalLinkTokens = new AdminPortalLinkTokens(SDKConfiguration);
 

@@ -31,7 +31,12 @@ namespace Clerk.BackendAPI
         /// This request returns the list of organizations for an instance.<br/>
         /// Results can be paginated using the optional `limit` and `offset` query parameters.<br/>
         /// The organizations are ordered by descending creation date.<br/>
-        /// Most recent organizations will be returned first.
+        /// Most recent organizations will be returned first.<br/>
+        /// <br/>
+        /// To walk more than a few pages, pass `pagination=cursor` and page with `starting_after` rather than `offset`.<br/>
+        /// A cursor page costs the same no matter how far into the list it sits, while a large `offset`<br/>
+        /// has to walk and discard every row before it. Cursor pagination requires the `created_at` ordering,<br/>
+        /// which is the default.
         /// </remarks>
         /// <param name="request">A <see cref="ListOrganizationsRequest"/> parameter.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -318,7 +323,12 @@ namespace Clerk.BackendAPI
         /// This request returns the list of organizations for an instance.<br/>
         /// Results can be paginated using the optional `limit` and `offset` query parameters.<br/>
         /// The organizations are ordered by descending creation date.<br/>
-        /// Most recent organizations will be returned first.
+        /// Most recent organizations will be returned first.<br/>
+        /// <br/>
+        /// To walk more than a few pages, pass `pagination=cursor` and page with `starting_after` rather than `offset`.<br/>
+        /// A cursor page costs the same no matter how far into the list it sits, while a large `offset`<br/>
+        /// has to walk and discard every row before it. Cursor pagination requires the `created_at` ordering,<br/>
+        /// which is the default.
         /// </remarks>
         /// <param name="request">A <see cref="ListOrganizationsRequest"/> parameter.</param>
         /// <param name="retryConfig">The retry configuration to use for this operation.</param>
@@ -422,14 +432,14 @@ namespace Clerk.BackendAPI
                 if(Utilities.IsContentTypeMatch("application/json", contentType))
                 {
                     var httpResponseBody = await httpResponse.Content.ReadAsStringAsync();
-                    Models.Components.Organizations obj;
+                    OrganizationsListOrCursorPage obj;
                     try
                     {
-                        obj = ResponseBodyDeserializer.DeserializeNotNull<Models.Components.Organizations>(httpResponseBody, NullValueHandling.Include);
+                        obj = ResponseBodyDeserializer.DeserializeNotNull<OrganizationsListOrCursorPage>(httpResponseBody, NullValueHandling.Include);
                     }
                     catch (Exception ex)
                     {
-                        throw new ResponseValidationException("Failed to deserialize response body into Models.Components.Organizations.", httpRequest, httpResponse, httpResponseBody, ex);
+                        throw new ResponseValidationException("Failed to deserialize response body into OrganizationsListOrCursorPage.", httpRequest, httpResponse, httpResponseBody, ex);
                     }
 
                     var response = new ListOrganizationsResponse()
@@ -440,7 +450,7 @@ namespace Clerk.BackendAPI
                             Request = httpRequest
                         }
                     };
-                    response.Organizations = obj;
+                    response.OrganizationsListOrCursorPage = obj;
                     return response;
                 }
 
