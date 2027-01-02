@@ -9,6 +9,7 @@
 #nullable enable
 namespace Clerk.BackendAPI.Models.Operations
 {
+    using Clerk.BackendAPI.Models.Operations;
     using Clerk.BackendAPI.Utils;
     using System.Collections.Generic;
 
@@ -56,10 +57,32 @@ namespace Clerk.BackendAPI.Models.Operations
         /// In order to specify the direction, you can use the `+/-` symbols prepended in the property to order by.<br/>
         /// For example, if you want organizations to be returned in descending order according to their `created_at` property, you can use `-created_at`.<br/>
         /// If you don't use `+` or `-`, then `+` is implied.<br/>
-        /// Defaults to `-created_at`.
+        /// Defaults to `-created_at`.<br/>
+        /// Only the `created_at` orderings can be combined with `pagination=cursor`; see that parameter.
         /// </summary>
         [SpeakeasyMetadata("queryParam:style=form,explode=true,name=order_by")]
         public string? OrderBy { get; set; } = "-created_at";
+
+        /// <summary>
+        /// Returns organizations matching every one of the given metadata filters. Repeat it once per filter; each<br/>
+        /// value is a JSON object with these fields:<br/>
+        /// <br/>
+        /// - `scope` (required): `public` or `private`, the metadata to match against.<br/>
+        /// - `key` (required): a case-sensitive, dot-separated path into the metadata, e.g. `billing.tier`. Escape a<br/>
+        ///   literal dot in a key as `\.` and a backslash as `\\`.<br/>
+        /// - `match` (required): `exists` matches organizations holding the key. `equals` matches a scalar value or<br/>
+        ///   an array element, case-sensitively; `"250"` and `"true"` also match the JSON number and boolean.<br/>
+        /// - `value`: required for `equals`; not allowed for `exists`.<br/>
+        /// - `negate`: `true` inverts the filter. With `exists` it returns the organizations that do not hold the<br/>
+        ///   key. With `equals` it returns the organizations that hold the key with a different value.<br/>
+        /// <br/>
+        /// Other fields are rejected.<br/>
+        /// <br/>
+        /// With `metadata`, the response has no `total_count`, `offset` plus `limit` cannot exceed 1000, and<br/>
+        /// `starting_after` requires `pagination=cursor`.
+        /// </summary>
+        [SpeakeasyMetadata("queryParam:style=form,explode=true,name=metadata")]
+        public List<string>? Metadata { get; set; }
 
         /// <summary>
         /// Applies a limit to the number of results returned.<br/>
@@ -75,5 +98,28 @@ namespace Clerk.BackendAPI.Models.Operations
         /// </summary>
         [SpeakeasyMetadata("queryParam:style=form,explode=true,name=offset")]
         public long? Offset { get; set; } = 0;
+
+        /// <summary>
+        /// `cursor` pages by cursor, with any filter, including `metadata`. The response then has no<br/>
+        /// `total_count`: `data` holds the organizations, and `cursor` is<br/>
+        /// `{"starting_after": &lt;string or null&gt;, "ending_before": null, "has_next_page": &lt;boolean&gt;}`.<br/>
+        /// Pass its `starting_after` back as `starting_after` for the next page, keeping every other parameter<br/>
+        /// identical, and stop when `has_next_page` is `false`. Only forward paging is supported.<br/>
+        /// <br/>
+        /// **Requires ordering by `created_at`**: `order_by` omitted, or set to `created_at`, `+created_at` or<br/>
+        /// `-created_at`. Any other `order_by` value is rejected with a 422, as is a non-zero `offset`.<br/>
+        /// <br/>
+        /// `offset` pages by offset, the default, and does not accept `starting_after`.
+        /// </summary>
+        [SpeakeasyMetadata("queryParam:style=form,explode=true,name=pagination")]
+        public QueryParamPagination? Pagination { get; set; }
+
+        /// <summary>
+        /// With `pagination=cursor`, the `cursor.starting_after` of the previous response: the `id` of the last<br/>
+        /// organization on the previous page. Returns the organizations that follow it. An `id` that is not an<br/>
+        /// organization of this instance is rejected with a 422.
+        /// </summary>
+        [SpeakeasyMetadata("queryParam:style=form,explode=true,name=starting_after")]
+        public string? StartingAfter { get; set; }
     }
 }

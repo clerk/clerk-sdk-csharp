@@ -14,9 +14,6 @@ namespace Clerk.BackendAPI.Models.Components
     using Newtonsoft.Json;
     using System.Collections.Generic;
 
-    /// <summary>
-    /// A list of organizations.
-    /// </summary>
     public class Organizations
     {
         [JsonProperty("data")]

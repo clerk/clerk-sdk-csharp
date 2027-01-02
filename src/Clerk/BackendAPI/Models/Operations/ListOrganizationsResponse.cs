@@ -19,8 +19,9 @@ namespace Clerk.BackendAPI.Models.Operations
         public HTTPMetadata HttpMeta { get; set; } = default!;
 
         /// <summary>
-        /// A list of organizations.
+        /// A list of organizations. With `metadata` it has no `total_count`, and with `pagination=cursor` it is a<br/>
+        /// cursor page.
         /// </summary>
-        public Models.Components.Organizations? Organizations { get; set; }
+        public OrganizationsListOrCursorPage? OrganizationsListOrCursorPage { get; set; }
     }
 }

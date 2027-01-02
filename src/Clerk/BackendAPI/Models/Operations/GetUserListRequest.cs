@@ -289,7 +289,8 @@ namespace Clerk.BackendAPI.Models.Operations
         /// <br/>
         /// A number counts up to that many. The response's `cursor` then carries one of two<br/>
         /// fields: `remaining_count_exact` when there are fewer users than the number given, and otherwise<br/>
-        /// `remaining_count_at_least`, set to that number. Larger numbers make the request slower.<br/>
+        /// `remaining_count_at_least`, a lower bound. May return a lower count than requested. Larger<br/>
+        /// numbers make the request slower.<br/>
         /// <br/>
         /// `exact` counts them all, with no ceiling, and the `cursor` carries `remaining_count_exact`. The<br/>
         /// count takes longer the more users match, and a request whose count does not finish in time is<br/>
